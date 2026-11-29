@@ -107,11 +107,10 @@ body {
 
 .toolbar {
   display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 3px;
-  min-height: 40px;
-  padding: 8px 16px;
+  align-items: stretch;
+  height: 108px;
+  padding: 6px 12px 0;
+  overflow-x: auto;
   border-bottom: 1px solid #d4d4d4;
   background: var(--ribbon);
 }
@@ -120,20 +119,98 @@ body {
   display: none;
 }
 
+/* Grupo da faixa: botões em cima, nome embaixo, divisor à direita. */
+.group {
+  display: flex;
+  flex-direction: column;
+  flex: none;
+  padding: 0 8px;
+  border-right: 1px solid #c6c6c6;
+}
+
+.group:last-child {
+  border-right: none;
+}
+
+.group-body {
+  display: flex;
+  flex: 1;
+  align-items: flex-start;
+  gap: 2px;
+}
+
+.group-label {
+  padding: 3px 0 4px;
+  font-size: 11px;
+  text-align: center;
+  white-space: nowrap;
+  color: var(--muted);
+}
+
+.stack {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.row {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+}
+
+.ic {
+  flex: none;
+  width: 16px;
+  height: 16px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.7;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
 .toolbar button {
-  display: grid;
-  place-items: center;
-  min-width: 30px;
-  height: 32px;
-  padding: 0 6px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
   border-color: transparent;
-  border-radius: 2px;
   background: transparent;
+  color: var(--ink);
+  font-size: 12px;
 }
 
 .toolbar button:hover {
   border-color: #c6c6c6;
   background: #e5e5e5;
+}
+
+.toolbar button.big {
+  flex-direction: column;
+  min-width: 54px;
+  height: 62px;
+  padding: 4px 6px;
+  text-align: center;
+  line-height: 1.15;
+}
+
+.toolbar button.big .ic {
+  width: 28px;
+  height: 28px;
+  color: var(--accent);
+}
+
+.toolbar button.small {
+  min-width: 26px;
+  height: 26px;
+  padding: 0 6px;
+  white-space: nowrap;
+  border-radius: 2px;
+}
+
+.toolbar button.small .ic {
+  color: var(--accent);
 }
 
 .toolbar button[aria-pressed="true"] {
@@ -143,12 +220,13 @@ body {
 }
 
 .toolbar select {
-  height: 32px;
+  height: 26px;
   padding: 0 4px;
   border: 1px solid #c6c6c6;
   border-radius: 2px;
   background: #fff;
   font: inherit;
+  font-size: 12px;
   color: inherit;
   cursor: pointer;
 }
@@ -364,28 +442,15 @@ body {
   border-top: 1px solid var(--line);
 }
 
-.toolbar-label {
-  padding: 0 4px 0 2px;
-  font-size: 12px;
-  font-weight: 600;
-  color: var(--muted);
-}
-
-.separator {
-  width: 1px;
-  height: 20px;
-  margin: 0 2px;
-  background: #c6c6c6;
-}
-
 .swatch {
   display: flex;
   align-items: center;
-  gap: 4px;
-  height: 32px;
-  padding: 0 6px;
+  gap: 3px;
+  height: 26px;
+  padding: 0 5px;
   border: 1px solid transparent;
   border-radius: 2px;
+  color: var(--accent);
   cursor: pointer;
 }
 
@@ -395,8 +460,8 @@ body {
 }
 
 .swatch input {
-  width: 22px;
-  height: 22px;
+  width: 18px;
+  height: 18px;
   padding: 0;
   border: none;
   background: none;

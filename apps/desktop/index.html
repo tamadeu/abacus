@@ -23,114 +23,222 @@
     </header>
 
     <div id="toolbar">
+    <svg width="0" height="0" style="position:absolute" aria-hidden="true">
+      <defs>
+        <symbol id="i-cut" viewBox="0 0 24 24"><circle cx="6" cy="18" r="3"/><circle cx="18" cy="18" r="3"/><path d="M8 16L19 3M16 16L5 3"/></symbol>
+        <symbol id="i-copy" viewBox="0 0 24 24"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V6a2 2 0 0 1 2-2h8"/></symbol>
+        <symbol id="i-paste" viewBox="0 0 24 24"><rect x="5" y="4" width="14" height="17" rx="2"/><path d="M9 3h6v3H9zM8 12h8M8 16h5"/></symbol>
+        <symbol id="i-size-up" viewBox="0 0 24 24"><path d="M3 19l5-13 5 13M5 14h6M17 11V5M14.5 7.5L17 5l2.5 2.5"/></symbol>
+        <symbol id="i-size-down" viewBox="0 0 24 24"><path d="M3 19l5-13 5 13M5 14h6M17 5v6M14.5 8.5L17 11l2.5-2.5"/></symbol>
+        <symbol id="i-text-color" viewBox="0 0 24 24"><path d="M6 16l6-12 6 12M8.5 11h7"/><path d="M4 19.5h16" stroke-width="3.5"/></symbol>
+        <symbol id="i-fill" viewBox="0 0 24 24"><path d="M5 12l7-7 7 7-6 6a2 2 0 0 1-3 0zM5 12h14"/><path d="M20 15c1.5 2 2 3 2 4a2 2 0 0 1-4 0c0-1 .5-2 2-4z"/></symbol>
+        <symbol id="i-no-fill" viewBox="0 0 24 24"><path d="M5 12l7-7 7 7-6 6a2 2 0 0 1-3 0zM5 12h14M4 4l16 16"/></symbol>
+        <symbol id="i-left" viewBox="0 0 24 24"><path d="M4 6h16M4 12h10M4 18h14"/></symbol>
+        <symbol id="i-center" viewBox="0 0 24 24"><path d="M4 6h16M7 12h10M5 18h14"/></symbol>
+        <symbol id="i-right" viewBox="0 0 24 24"><path d="M4 6h16M10 12h10M6 18h14"/></symbol>
+        <symbol id="i-wrap" viewBox="0 0 24 24"><path d="M4 6h16M4 12h12a3 3 0 0 1 0 6h-4M14 16l-2 2 2 2M4 18h4"/></symbol>
+        <symbol id="i-merge" viewBox="0 0 24 24"><rect x="3" y="6" width="18" height="12" rx="1"/><path d="M8 12h8M10 10l-2 2 2 2M14 10l2 2-2 2"/></symbol>
+        <symbol id="i-borders" viewBox="0 0 24 24"><rect x="4" y="4" width="16" height="16"/><path d="M12 4v16M4 12h16"/></symbol>
+        <symbol id="i-row-above" viewBox="0 0 24 24"><rect x="4" y="11" width="16" height="9" rx="1"/><path d="M12 3v5M9.5 5.5h5"/></symbol>
+        <symbol id="i-row-below" viewBox="0 0 24 24"><rect x="4" y="4" width="16" height="9" rx="1"/><path d="M12 16v5M9.5 18.5h5"/></symbol>
+        <symbol id="i-del-rows" viewBox="0 0 24 24"><rect x="4" y="4" width="16" height="16" rx="1"/><path d="M4 9h16M4 15h16M10 10.5l4 3M14 10.5l-4 3"/></symbol>
+        <symbol id="i-col-left" viewBox="0 0 24 24"><rect x="11" y="4" width="9" height="16" rx="1"/><path d="M3 12h5M5.5 9.5v5"/></symbol>
+        <symbol id="i-col-right" viewBox="0 0 24 24"><rect x="4" y="4" width="9" height="16" rx="1"/><path d="M16 12h5M18.5 9.5v5"/></symbol>
+        <symbol id="i-del-cols" viewBox="0 0 24 24"><rect x="4" y="4" width="16" height="16" rx="1"/><path d="M9 4v16M15 4v16M10.5 10l3 4M13.5 10l-3 4"/></symbol>
+        <symbol id="i-pivot" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="1"/><path d="M3 9h18M9 9v11M3 14.5h18"/><rect x="3.5" y="4.5" width="5" height="4" fill="currentColor" stroke="none"/></symbol>
+        <symbol id="i-column" viewBox="0 0 24 24"><path d="M4 20h16"/><rect x="5" y="11" width="3" height="9"/><rect x="10.5" y="5" width="3" height="15"/><rect x="16" y="14" width="3" height="6"/></symbol>
+        <symbol id="i-bar" viewBox="0 0 24 24"><path d="M4 4v16"/><rect x="4" y="5" width="9" height="3"/><rect x="4" y="10.5" width="15" height="3"/><rect x="4" y="16" width="6" height="3"/></symbol>
+        <symbol id="i-line" viewBox="0 0 24 24"><path d="M4 4v16h16M7 15l4-5 3 3 5-7"/></symbol>
+        <symbol id="i-area" viewBox="0 0 24 24"><path d="M4 20h16V9l-5 4-4-5-7 6z"/></symbol>
+        <symbol id="i-pie" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/><path d="M12 12V4M12 12l6 6"/></symbol>
+        <symbol id="i-donut" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="3.5"/></symbol>
+        <symbol id="i-scatter" viewBox="0 0 24 24"><path d="M4 4v16h16"/><circle cx="9" cy="14" r="1.2"/><circle cx="13" cy="9" r="1.2"/><circle cx="17" cy="13" r="1.2"/><circle cx="11" cy="16.5" r="1.2"/></symbol>
+        <symbol id="i-sort-asc" viewBox="0 0 24 24"><path d="M4 9l3-6 3 6M5 7h4M4 21h6l-6-6h6M17 4v16M14 17l3 3 3-3"/></symbol>
+        <symbol id="i-sort-desc" viewBox="0 0 24 24"><path d="M4 21l3-6 3 6M5 19h4M4 3h6L4 9h6M17 4v16M14 17l3 3 3-3"/></symbol>
+        <symbol id="i-filter" viewBox="0 0 24 24"><path d="M4 5h16l-6 8v6l-4-2v-4z"/></symbol>
+        <symbol id="i-clear-filter" viewBox="0 0 24 24"><path d="M3 4h14l-5 7v5l-3-1.5V11zM15 15l5 5M20 15l-5 5"/></symbol>
+        <symbol id="i-refresh" viewBox="0 0 24 24"><path d="M20 11a8 8 0 0 0-14-4L4 9M4 4v5h5M4 13a8 8 0 0 0 14 4l2-2M20 20v-5h-5"/></symbol>
+        <symbol id="i-validate" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M8 12l3 3 5-6"/></symbol>
+        <symbol id="i-cond" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="1"/><path d="M3 9.5h18M3 14.5h18M9 4v16"/><rect x="3.5" y="10" width="5" height="4" fill="currentColor" stroke="none"/></symbol>
+        <symbol id="i-find" viewBox="0 0 24 24"><circle cx="10" cy="10" r="6"/><path d="M15 15l6 6"/></symbol>
+        <symbol id="i-replace" viewBox="0 0 24 24"><path d="M4 8h13l-3-3M20 16H7l3 3"/></symbol>
+        <symbol id="i-freeze" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="1"/><path d="M3 10h18M9 4v16" stroke-width="3"/></symbol>
+        <symbol id="i-unfreeze" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="1"/><path d="M3 10h18M9 4v16" stroke-dasharray="2 2"/></symbol>
+        <symbol id="i-hide" viewBox="0 0 24 24"><path d="M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/><path d="M4 4l16 16"/></symbol>
+        <symbol id="i-show" viewBox="0 0 24 24"><path d="M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></symbol>
+      </defs>
+    </svg>
     <div class="tabs" role="tablist" aria-label="Faixa de opções">
       <button type="button" role="tab" id="tab-home" data-tab="home" aria-controls="panel-home" aria-selected="true">Página Inicial</button>
       <button type="button" role="tab" id="tab-insert" data-tab="insert" aria-controls="panel-insert" aria-selected="false" tabindex="-1">Inserir</button>
       <button type="button" role="tab" id="tab-data" data-tab="data" aria-controls="panel-data" aria-selected="false" tabindex="-1">Dados</button>
       <button type="button" role="tab" id="tab-view" data-tab="view" aria-controls="panel-view" aria-selected="false" tabindex="-1">Exibir</button>
     </div>
+
     <div class="toolbar" id="panel-home" role="tabpanel" aria-labelledby="tab-home">
-      <button type="button" data-action="cut" title="Recortar (Ctrl+X)">Recortar</button>
-      <button type="button" data-action="copy" title="Copiar (Ctrl+C)">Copiar</button>
-      <button type="button" data-action="paste" title="Colar (Ctrl+V)">Colar</button>
-      <span class="separator" aria-hidden="true"></span>
-      <button type="button" data-toggle="bold" aria-label="Negrito" title="Negrito (Ctrl+B)"><b>N</b></button>
-      <button type="button" data-toggle="italic" aria-label="Itálico" title="Itálico (Ctrl+I)"><i>I</i></button>
-      <button type="button" data-toggle="underline" aria-label="Sublinhado" title="Sublinhado (Ctrl+U)"><u>S</u></button>
-      <button type="button" data-toggle="strike" aria-label="Tachado" title="Tachado"><s>ab</s></button>
-      <button type="button" data-size="-1" aria-label="Diminuir a fonte" title="Diminuir a fonte">A−</button>
-      <button type="button" data-size="1" aria-label="Aumentar a fonte" title="Aumentar a fonte">A+</button>
-      <span class="separator" aria-hidden="true"></span>
-      <label class="swatch" title="Cor do texto">
-        Texto
-        <input type="color" id="text-color" aria-label="Cor do texto" />
-      </label>
-      <label class="swatch" title="Cor de fundo">
-        Fundo
-        <input type="color" id="fill-color" aria-label="Cor de fundo" />
-      </label>
-      <button type="button" id="no-fill" aria-label="Remover a cor de fundo" title="Remover a cor de fundo">✕</button>
-      <span class="separator" aria-hidden="true"></span>
-      <button type="button" data-align="left" aria-label="Alinhar à esquerda" title="Alinhar à esquerda">
-        <svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 6h16M4 12h10M4 18h14" /></svg>
-      </button>
-      <button type="button" data-align="center" aria-label="Centralizar" title="Centralizar">
-        <svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 6h16M7 12h10M5 18h14" /></svg>
-      </button>
-      <button type="button" data-align="right" aria-label="Alinhar à direita" title="Alinhar à direita">
-        <svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 6h16M10 12h10M6 18h14" /></svg>
-      </button>
-      <select id="valign" aria-label="Alinhamento vertical" title="Alinhamento vertical">
-        <option value="" selected>Vertical</option>
-        <option value="top">Em cima</option>
-        <option value="center">No meio</option>
-        <option value="bottom">Embaixo</option>
-      </select>
-      <button type="button" data-toggle="wrap" title="Quebrar o texto dentro da célula">Quebrar</button>
-      <button type="button" id="merge-btn" title="Mesclar e centralizar; clique de novo para desfazer">Mesclar</button>
-      <select id="borders" aria-label="Bordas" title="Bordas">
-        <option value="" selected>Bordas</option>
-        <option value="all">Todas</option>
-        <option value="outer">Contorno</option>
-        <option value="top">Superior</option>
-        <option value="bottom">Inferior</option>
-        <option value="left">Esquerda</option>
-        <option value="right">Direita</option>
-        <option value="none">Nenhuma</option>
-      </select>
-      <span class="separator" aria-hidden="true"></span>
-      <button type="button" data-format="general" title="Formato geral">Geral</button>
-      <button type="button" data-format="#,##0.00" title="Número com duas casas">0,00</button>
-      <button type="button" data-format='"R$" #,##0.00' title="Moeda">R$</button>
-      <button type="button" data-format="0.00%" title="Porcentagem">%</button>
+      <div class="group">
+        <div class="group-body">
+          <button type="button" class="big" data-action="paste" title="Colar (Ctrl+V)"><svg class="ic"><use href="#i-paste"/></svg>Colar</button>
+          <div class="stack">
+            <button type="button" class="small" data-action="cut" title="Recortar (Ctrl+X)"><svg class="ic"><use href="#i-cut"/></svg>Recortar</button>
+            <button type="button" class="small" data-action="copy" title="Copiar (Ctrl+C)"><svg class="ic"><use href="#i-copy"/></svg>Copiar</button>
+          </div>
+        </div>
+        <div class="group-label">Área de Transferência</div>
+      </div>
+      <div class="group">
+        <div class="group-body">
+          <div class="stack">
+            <div class="row">
+              <button type="button" class="small" data-toggle="bold" aria-label="Negrito" title="Negrito (Ctrl+B)"><b>N</b></button>
+              <button type="button" class="small" data-toggle="italic" aria-label="Itálico" title="Itálico (Ctrl+I)"><i>I</i></button>
+              <button type="button" class="small" data-toggle="underline" aria-label="Sublinhado" title="Sublinhado (Ctrl+U)"><u>S</u></button>
+              <button type="button" class="small" data-toggle="strike" aria-label="Tachado" title="Tachado"><s>ab</s></button>
+              <button type="button" class="small" data-size="-1" aria-label="Diminuir a fonte" title="Diminuir a fonte"><svg class="ic"><use href="#i-size-down"/></svg></button>
+              <button type="button" class="small" data-size="1" aria-label="Aumentar a fonte" title="Aumentar a fonte"><svg class="ic"><use href="#i-size-up"/></svg></button>
+            </div>
+            <div class="row">
+              <select id="borders" aria-label="Bordas" title="Bordas">
+                <option value="" selected>Bordas</option>
+                <option value="all">Todas</option>
+                <option value="outer">Contorno</option>
+                <option value="top">Superior</option>
+                <option value="bottom">Inferior</option>
+                <option value="left">Esquerda</option>
+                <option value="right">Direita</option>
+                <option value="none">Nenhuma</option>
+              </select>
+              <label class="swatch" title="Cor do texto"><svg class="ic"><use href="#i-text-color"/></svg><input type="color" id="text-color" aria-label="Cor do texto" /></label>
+              <label class="swatch" title="Cor de fundo"><svg class="ic"><use href="#i-fill"/></svg><input type="color" id="fill-color" aria-label="Cor de fundo" /></label>
+              <button type="button" class="small" id="no-fill" aria-label="Remover a cor de fundo" title="Remover a cor de fundo"><svg class="ic"><use href="#i-no-fill"/></svg></button>
+            </div>
+          </div>
+        </div>
+        <div class="group-label">Fonte</div>
+      </div>
+      <div class="group">
+        <div class="group-body">
+          <div class="stack">
+            <div class="row">
+              <button type="button" class="small" data-align="left" aria-label="Alinhar à esquerda" title="Alinhar à esquerda"><svg class="ic"><use href="#i-left"/></svg></button>
+              <button type="button" class="small" data-align="center" aria-label="Centralizar" title="Centralizar"><svg class="ic"><use href="#i-center"/></svg></button>
+              <button type="button" class="small" data-align="right" aria-label="Alinhar à direita" title="Alinhar à direita"><svg class="ic"><use href="#i-right"/></svg></button>
+              <select id="valign" aria-label="Alinhamento vertical" title="Alinhamento vertical">
+                <option value="" selected>Vertical</option>
+                <option value="top">Em cima</option>
+                <option value="center">No meio</option>
+                <option value="bottom">Embaixo</option>
+              </select>
+            </div>
+            <div class="row">
+              <button type="button" class="small" data-toggle="wrap" title="Quebrar o texto dentro da célula"><svg class="ic"><use href="#i-wrap"/></svg>Quebrar texto</button>
+              <button type="button" class="small" id="merge-btn" title="Mesclar e centralizar; clique de novo para desfazer"><svg class="ic"><use href="#i-merge"/></svg>Mesclar</button>
+            </div>
+          </div>
+        </div>
+        <div class="group-label">Alinhamento</div>
+      </div>
+      <div class="group">
+        <div class="group-body">
+          <div class="stack">
+            <div class="row">
+              <button type="button" class="small" data-format="general" title="Formato geral">Geral</button>
+              <button type="button" class="small" data-format='"R$" #,##0.00' title="Moeda">R$</button>
+              <button type="button" class="small" data-format="0.00%" title="Porcentagem">%</button>
+              <button type="button" class="small" data-format="#,##0.00" title="Número com duas casas">0,00</button>
+            </div>
+          </div>
+        </div>
+        <div class="group-label">Número</div>
+      </div>
     </div>
 
     <div class="toolbar" id="panel-insert" role="tabpanel" aria-labelledby="tab-insert" hidden>
-      <button type="button" data-action="insert-row-above">Linha acima</button>
-      <button type="button" data-action="insert-row-below">Linha abaixo</button>
-      <button type="button" data-action="delete-rows">Excluir linhas</button>
-      <span class="separator" aria-hidden="true"></span>
-      <button type="button" data-action="insert-col-left">Coluna à esquerda</button>
-      <button type="button" data-action="insert-col-right">Coluna à direita</button>
-      <button type="button" data-action="delete-cols">Excluir colunas</button>
-      <span class="separator" aria-hidden="true"></span>
-      <button type="button" data-action="pivot-new" title="Resumir os dados da seleção (ou da tabela em volta da célula ativa) numa tabela dinâmica">Tabela dinâmica</button>
-      <span class="separator" aria-hidden="true"></span>
-      <span class="toolbar-label">Gráfico</span>
-      <button type="button" data-action="chart-column" title="Gráfico de colunas com a seleção (ou a tabela em volta da célula ativa)">Colunas</button>
-      <button type="button" data-action="chart-bar" title="Gráfico de barras">Barras</button>
-      <button type="button" data-action="chart-line" title="Gráfico de linhas">Linhas</button>
-      <button type="button" data-action="chart-area" title="Gráfico de área">Área</button>
-      <button type="button" data-action="chart-pie" title="Gráfico de pizza">Pizza</button>
-      <button type="button" data-action="chart-donut" title="Gráfico de rosca">Rosca</button>
-      <button type="button" data-action="chart-scatter" title="Gráfico de dispersão (a primeira coluna é o X)">Dispersão</button>
+      <div class="group">
+        <div class="group-body">
+          <button type="button" class="big" data-action="pivot-new" title="Resumir os dados da seleção (ou da tabela em volta da célula ativa) numa tabela dinâmica"><svg class="ic"><use href="#i-pivot"/></svg>Tabela dinâmica</button>
+        </div>
+        <div class="group-label">Tabelas</div>
+      </div>
+      <div class="group">
+        <div class="group-body">
+          <button type="button" class="big" data-action="chart-column" title="Gráfico de colunas com a seleção (ou a tabela em volta da célula ativa)"><svg class="ic"><use href="#i-column"/></svg>Colunas</button>
+          <button type="button" class="big" data-action="chart-bar" title="Gráfico de barras"><svg class="ic"><use href="#i-bar"/></svg>Barras</button>
+          <button type="button" class="big" data-action="chart-line" title="Gráfico de linhas"><svg class="ic"><use href="#i-line"/></svg>Linhas</button>
+          <button type="button" class="big" data-action="chart-area" title="Gráfico de área"><svg class="ic"><use href="#i-area"/></svg>Área</button>
+          <button type="button" class="big" data-action="chart-pie" title="Gráfico de pizza"><svg class="ic"><use href="#i-pie"/></svg>Pizza</button>
+          <button type="button" class="big" data-action="chart-donut" title="Gráfico de rosca"><svg class="ic"><use href="#i-donut"/></svg>Rosca</button>
+          <button type="button" class="big" data-action="chart-scatter" title="Gráfico de dispersão (a primeira coluna é o X)"><svg class="ic"><use href="#i-scatter"/></svg>Dispersão</button>
+        </div>
+        <div class="group-label">Gráficos</div>
+      </div>
+      <div class="group">
+        <div class="group-body">
+          <div class="stack">
+            <button type="button" class="small" data-action="insert-row-above"><svg class="ic"><use href="#i-row-above"/></svg>Linha acima</button>
+            <button type="button" class="small" data-action="insert-row-below"><svg class="ic"><use href="#i-row-below"/></svg>Linha abaixo</button>
+            <button type="button" class="small" data-action="delete-rows"><svg class="ic"><use href="#i-del-rows"/></svg>Excluir linhas</button>
+          </div>
+          <div class="stack">
+            <button type="button" class="small" data-action="insert-col-left"><svg class="ic"><use href="#i-col-left"/></svg>Coluna à esquerda</button>
+            <button type="button" class="small" data-action="insert-col-right"><svg class="ic"><use href="#i-col-right"/></svg>Coluna à direita</button>
+            <button type="button" class="small" data-action="delete-cols"><svg class="ic"><use href="#i-del-cols"/></svg>Excluir colunas</button>
+          </div>
+        </div>
+        <div class="group-label">Células</div>
+      </div>
     </div>
 
     <div class="toolbar" id="panel-data" role="tabpanel" aria-labelledby="tab-data" hidden>
-      <button type="button" data-action="sort-asc" title="Classificar pela coluna da célula ativa, de A a Z">Classificar A→Z</button>
-      <button type="button" data-action="sort-desc" title="Classificar pela coluna da célula ativa, de Z a A">Classificar Z→A</button>
-      <span class="separator" aria-hidden="true"></span>
-      <button type="button" data-action="filter" title="Escolher os valores a mostrar na coluna da célula ativa">Filtrar</button>
-      <button type="button" data-action="clear-filter" title="Reexibir as linhas da tabela">Limpar filtro</button>
-      <span class="separator" aria-hidden="true"></span>
-      <button type="button" data-action="pivot-new" title="Resumir os dados da seleção numa tabela dinâmica">Tabela dinâmica</button>
-      <button type="button" data-action="pivot-refresh" title="Atualizar todas as tabelas dinâmicas com os dados de origem">Atualizar tabelas</button>
-      <button type="button" data-action="dv-open" title="Limitar o que pode ser digitado: lista suspensa, números, tamanho do texto">Validação de dados</button>
-      <button type="button" data-action="cond-open" title="Pintar células segundo regras: maior que, duplicados, escala de cor, barras de dados…">Formatação condicional</button>
-      <span class="separator" aria-hidden="true"></span>
-      <button type="button" id="find-btn" title="Localizar (Ctrl+F)">Localizar</button>
-      <button type="button" id="replace-btn" title="Localizar e substituir (Ctrl+H)">Substituir</button>
+      <div class="group">
+        <div class="group-body">
+          <button type="button" class="big" data-action="sort-asc" title="Classificar pela coluna da célula ativa, de A a Z"><svg class="ic"><use href="#i-sort-asc"/></svg>A → Z</button>
+          <button type="button" class="big" data-action="sort-desc" title="Classificar pela coluna da célula ativa, de Z a A"><svg class="ic"><use href="#i-sort-desc"/></svg>Z → A</button>
+          <button type="button" class="big" data-action="filter" title="Escolher os valores a mostrar na coluna da célula ativa"><svg class="ic"><use href="#i-filter"/></svg>Filtrar</button>
+          <button type="button" class="big" data-action="clear-filter" title="Reexibir as linhas da tabela"><svg class="ic"><use href="#i-clear-filter"/></svg>Limpar filtro</button>
+        </div>
+        <div class="group-label">Classificar e Filtrar</div>
+      </div>
+      <div class="group">
+        <div class="group-body">
+          <button type="button" class="big" data-action="pivot-new" title="Resumir os dados da seleção numa tabela dinâmica"><svg class="ic"><use href="#i-pivot"/></svg>Tabela dinâmica</button>
+          <button type="button" class="big" data-action="pivot-refresh" title="Atualizar todas as tabelas dinâmicas com os dados de origem"><svg class="ic"><use href="#i-refresh"/></svg>Atualizar tabelas</button>
+        </div>
+        <div class="group-label">Tabelas dinâmicas</div>
+      </div>
+      <div class="group">
+        <div class="group-body">
+          <button type="button" class="big" data-action="dv-open" title="Limitar o que pode ser digitado: lista suspensa, números, tamanho do texto"><svg class="ic"><use href="#i-validate"/></svg>Validação de dados</button>
+          <button type="button" class="big" data-action="cond-open" title="Pintar células segundo regras: maior que, duplicados, escala de cor, barras de dados…"><svg class="ic"><use href="#i-cond"/></svg>Formatação condicional</button>
+        </div>
+        <div class="group-label">Ferramentas de Dados</div>
+      </div>
+      <div class="group">
+        <div class="group-body">
+          <button type="button" class="big" id="find-btn" title="Localizar (Ctrl+F)"><svg class="ic"><use href="#i-find"/></svg>Localizar</button>
+          <button type="button" class="big" id="replace-btn" title="Localizar e substituir (Ctrl+H)"><svg class="ic"><use href="#i-replace"/></svg>Substituir</button>
+        </div>
+        <div class="group-label">Edição</div>
+      </div>
     </div>
 
     <div class="toolbar" id="panel-view" role="tabpanel" aria-labelledby="tab-view" hidden>
-      <button type="button" data-action="freeze" title="Congelar as linhas acima e as colunas à esquerda da célula ativa">Congelar painéis</button>
-      <button type="button" data-action="unfreeze">Descongelar</button>
-      <span class="separator" aria-hidden="true"></span>
-      <button type="button" data-action="hide-rows">Ocultar linhas</button>
-      <button type="button" data-action="show-rows">Reexibir linhas</button>
-      <span class="separator" aria-hidden="true"></span>
-      <button type="button" data-action="hide-cols">Ocultar colunas</button>
-      <button type="button" data-action="show-cols">Reexibir colunas</button>
+      <div class="group">
+        <div class="group-body">
+          <button type="button" class="big" data-action="freeze" title="Congelar as linhas acima e as colunas à esquerda da célula ativa"><svg class="ic"><use href="#i-freeze"/></svg>Congelar painéis</button>
+          <button type="button" class="big" data-action="unfreeze" title="Descongelar os painéis"><svg class="ic"><use href="#i-unfreeze"/></svg>Descongelar</button>
+        </div>
+        <div class="group-label">Janela</div>
+      </div>
+      <div class="group">
+        <div class="group-body">
+          <button type="button" class="big" data-action="hide-rows"><svg class="ic"><use href="#i-hide"/></svg>Ocultar linhas</button>
+          <button type="button" class="big" data-action="show-rows"><svg class="ic"><use href="#i-show"/></svg>Reexibir linhas</button>
+          <button type="button" class="big" data-action="hide-cols"><svg class="ic"><use href="#i-hide"/></svg>Ocultar colunas</button>
+          <button type="button" class="big" data-action="show-cols"><svg class="ic"><use href="#i-show"/></svg>Reexibir colunas</button>
+        </div>
+        <div class="group-label">Mostrar/Ocultar</div>
+      </div>
     </div>
     </div>
 
