@@ -39,12 +39,12 @@ const MIN_SIZE = 8;
 const COLORS = {
   ink: "#1b1b29",
   muted: "#5b5b6b",
-  line: "#e4e4ec",
-  header: "#f6f6fa",
-  headerActive: "#dcd9fa",
-  headerActiveInk: "#3730a3",
-  accent: "#4f46e5",
-  selection: "rgba(79, 70, 229, 0.1)",
+  line: "#d4d4d4",
+  header: "#e6e6e6",
+  headerActive: "#d2d2d2",
+  headerActiveInk: "#185c37",
+  accent: "#217346",
+  selection: "rgba(33, 115, 70, 0.12)",
   /** Divisa entre a parte congelada e a que rola. */
   frozenLine: "#9d9db5",
   /** Fundo das células encontradas pelo "Localizar". */
