@@ -17,6 +17,9 @@ const GRAND_FILL: &str = "#E0E7FF";
 const PART: &str = "docProps/abacus-pivots.xml";
 
 /// Número como o campo de entrada o espera (vírgula decimal).
+/// Registros que "detalhar" abre, no máximo.
+const MAX_DETAIL_ROWS: usize = 50_000;
+
 fn input_number(n: f64) -> String {
     let text = if n.fract() == 0.0 && n.abs() < 1e15 {
         format!("{}", n as i64)
@@ -372,6 +375,127 @@ impl Engine {
         for id in ids {
             let _ = self.refresh_pivot(id);
         }
+    }
+
+    /// Acompanha linhas ou colunas inseridas ou excluídas: a origem e o lugar da
+    /// tabela se ajustam e ela é refeita. Uma tabela cuja origem foi toda
+    /// excluída perde a definição e fica como valores.
+    pub(crate) fn follow_pivots(&mut self, sheet: u32, rows: bool, index: u32, count: u32, insert: bool) {
+        use crate::charts::shift_point;
+        use crate::validation::range_text;
+        let mut touched = Vec::new();
+        let mut gone = Vec::new();
+        for pivot in &mut self.pivots {
+            let mut changed = false;
+            if pivot.source_sheet == sheet
+                && let Some(source) = parse_range_text(&pivot.source)
+            {
+                let (first, len) = if rows { (source.row, source.rows) } else { (source.col, source.cols) };
+                let last = first + len - 1;
+                if !insert && first >= index && last < index + count {
+                    gone.push(pivot.id);
+                    continue;
+                }
+                let a = shift_point(first, index, count, insert, false);
+                let b = shift_point(last, index, count, insert, true).max(a);
+                let moved = if rows {
+                    Range { row: a, rows: b - a + 1, ..source }
+                } else {
+                    Range { col: a, cols: b - a + 1, ..source }
+                };
+                if moved != source {
+                    pivot.source = range_text(moved);
+                    changed = true;
+                }
+            }
+            if pivot.sheet == sheet {
+                let (start, len) = if rows { (pivot.row, pivot.height) } else { (pivot.col, pivot.width) };
+                let (new_start, new_len) = if insert {
+                    if index <= start {
+                        (start + count, len)
+                    } else if index < start + len {
+                        (start, len + count)
+                    } else {
+                        (start, len)
+                    }
+                } else {
+                    let removed = (start + len).min(index + count).saturating_sub(start.max(index));
+                    (shift_point(start, index, count, false, false).min(start), len - removed)
+                };
+                if (new_start, new_len) != (start, len) {
+                    if rows {
+                        pivot.row = new_start;
+                        pivot.height = new_len;
+                    } else {
+                        pivot.col = new_start;
+                        pivot.width = new_len;
+                    }
+                    changed = true;
+                }
+            }
+            if changed {
+                touched.push(pivot.id);
+            }
+        }
+        for id in gone {
+            let _ = self.delete_pivot(id, false);
+        }
+        for id in touched {
+            let _ = self.refresh_pivot(id);
+        }
+    }
+
+    /// Abre numa planilha nova os registros de origem que formam uma célula da
+    /// tabela (duplo clique num valor, como no Excel). Devolve o índice da planilha.
+    pub fn pivot_detail(&mut self, id: u32, row: u32, col: u32) -> Result<u32, String> {
+        let pivot = self.pivots.iter().find(|p| p.id == id).ok_or("a tabela dinâmica não existe mais")?.clone();
+        let source = self.read_source(pivot.source_sheet, &pivot.source)?;
+        let grid = pivot::compute(&pivot, &source)?;
+        let (r, c) = (
+            row.checked_sub(pivot.row).ok_or("a célula não é da tabela")? as usize,
+            col.checked_sub(pivot.col).ok_or("a célula não é da tabela")? as usize,
+        );
+        let row_key = grid.row_keys.get(r).cloned().flatten().ok_or("não há detalhes nessa célula")?;
+        let (col_key, _) = grid.col_keys.get(c).cloned().flatten().ok_or("não há detalhes nessa célula")?;
+        let found = pivot::detail(&pivot, &source, &row_key, &col_key)?;
+        if found.is_empty() {
+            return Err("não há registros nessa célula".into());
+        }
+        if found.len() > MAX_DETAIL_ROWS {
+            return Err(format!("são mais de {MAX_DETAIL_ROWS} registros; filtre a tabela antes"));
+        }
+        let mut text = source.headers.iter().map(|h| tsv_field(h)).collect::<Vec<_>>().join("\t");
+        for n in found {
+            text.push('\n');
+            let line: Vec<String> = source.rows[n]
+                .iter()
+                .map(|cell| match cell.num {
+                    Some(number) => input_number(number),
+                    None => tsv_field(&cell.text),
+                })
+                .collect();
+            text.push_str(&line.join("\t"));
+        }
+        let names = self.sheet_names();
+        let name = (1..)
+            .map(|n| format!("Detalhes {n}"))
+            .find(|candidate| !names.iter().any(|existing| existing.eq_ignore_ascii_case(candidate)))
+            .unwrap_or_default();
+        let depth = self.model.undo_depth();
+        let sheet = self.add_sheet()?;
+        let result = (|| -> Result<(), String> {
+            self.model.rename_sheet(sheet, &name)?;
+            let target = area(sheet, Range { col: 0, row: 0, cols: 1, rows: 1 })?;
+            self.select(sheet, target.row, target.column, target.row, target.column)?;
+            self.model.paste_csv_string(&target, &text)?;
+            let header = Range { col: 0, row: 0, cols: source.headers.len() as u32, rows: 1 };
+            self.format(sheet, header, StyleProperty::Bold, "true")?;
+            self.format(sheet, header, StyleProperty::Fill, HEADER_FILL)?;
+            Ok(())
+        })();
+        self.model.group_undo_since(depth);
+        self.note_state();
+        result.map(|()| sheet)
     }
 
     /// Redesenha todas as tabelas (por exemplo, depois de mudar os dados).

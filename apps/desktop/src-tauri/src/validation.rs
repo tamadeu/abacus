@@ -109,7 +109,7 @@ fn col_name(col: u32) -> String {
     crate::charts::col_letters(col)
 }
 
-fn range_text(range: Range) -> String {
+pub(crate) fn range_text(range: Range) -> String {
     let first = format!("{}{}", col_name(range.col), range.row + 1);
     if range.cols == 1 && range.rows == 1 {
         return first;

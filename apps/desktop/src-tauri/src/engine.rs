@@ -1239,6 +1239,7 @@ impl Engine {
         }
         // O que foi copiado guarda posições que acabam de mudar.
         self.copied = None;
+        let depth = self.model.undo_depth();
         let result = match change {
             Structure::InsertRows => self.model.insert_rows(sheet, index, count),
             Structure::DeleteRows => self.model.delete_rows(sheet, index, count),
@@ -1251,6 +1252,9 @@ impl Engine {
             let insert = matches!(change, Structure::InsertRows | Structure::InsertCols);
             let (index, count) = (index as u32 - 1, count as u32);
             self.charts.retain_mut(|chart| chart.sheet != sheet || chart.follow(rows, index, count, insert));
+            self.follow_pivots(sheet, rows, index, count, insert);
+            // A mudança e o que as tabelas dinâmicas refizeram voltam juntas no desfazer.
+            self.model.group_undo_since(depth);
             self.note_state();
         }
         result
@@ -3272,6 +3276,67 @@ mod tests {
             chart_area: None,
             chart_names: Vec::new(),
         }
+    }
+
+    #[test]
+    fn pivots_follow_inserted_and_deleted_rows_and_columns() {
+        let mut e = sales();
+        e.add_pivot(pv(&["Região"], &["Produto"])).unwrap();
+        // Linha acima da origem e da tabela: tudo desce um.
+        e.change_structure(0, Structure::InsertRows, 0, 1).unwrap();
+        let p = &e.pivots(0)[0];
+        assert_eq!((p.source.as_str(), p.row), ("A2:C7", 2));
+        assert_eq!(shown(&e, 5, 2), "Soma de Vendas");
+        assert_eq!(shown(&e, 8, 6), "150,5");
+        assert_eq!(shown(&e, 5, 1), "", "a grade antiga não deixa rastro");
+        // Linha no meio dos dados: a origem cresce e a tabela continua certa.
+        e.change_structure(0, Structure::InsertRows, 4, 1).unwrap();
+        assert_eq!(e.pivots(0)[0].source, "A2:C8");
+        assert_eq!(shown(&e, 8, 6), "150,5");
+        // Excluir essa linha volta ao tamanho de antes.
+        e.change_structure(0, Structure::DeleteRows, 4, 1).unwrap();
+        assert_eq!(e.pivots(0)[0].source, "A2:C7");
+        // Coluna à esquerda de tudo.
+        e.change_structure(0, Structure::InsertCols, 0, 1).unwrap();
+        let p = &e.pivots(0)[0];
+        assert_eq!((p.source.as_str(), p.col), ("B2:D7", 6));
+        assert_eq!(shown(&e, 9, 6), "150,5");
+        // Tudo num só desfazer.
+        e.undo().unwrap();
+        let p = &e.pivots(0)[0];
+        assert_eq!((p.source.as_str(), p.col), ("A2:C7", 5));
+        assert_eq!(shown(&e, 8, 6), "150,5");
+    }
+
+    #[test]
+    fn pivot_detail_opens_the_source_records_of_a_cell() {
+        let mut e = sales();
+        e.add_pivot(pv(&["Região"], &["Produto"])).unwrap();
+        // Norte × A: duas linhas de origem (30 e 40).
+        let sheet = e.pivot_detail(1, 3, 6).unwrap();
+        assert_eq!(e.sheet_names()[sheet as usize], "Detalhes 1");
+        assert_eq!(e.view_of_cell(sheet, 0, 0).unwrap().unwrap().display, "Região");
+        assert_eq!(e.view_of_cell(sheet, 2, 1).unwrap().unwrap().display, "30");
+        assert_eq!(e.view_of_cell(sheet, 2, 2).unwrap().unwrap().display, "40");
+        assert!(e.view_of_cell(sheet, 2, 3).unwrap().is_none());
+        // O total geral traz todos os registros.
+        let all = e.pivot_detail(1, 5, 8).unwrap();
+        assert_eq!(e.sheet_names()[all as usize], "Detalhes 2");
+        assert_eq!(e.view_of_cell(all, 2, 5).unwrap().unwrap().display, "50");
+        // Cabeçalhos e células vazias não têm detalhes.
+        assert!(e.pivot_detail(1, 1, 5).is_err());
+        assert!(e.pivot_detail(1, 4, 0).is_err());
+        // Tudo voltou num passo do desfazer.
+        e.undo().unwrap();
+        assert_eq!(e.sheet_names().len(), 2);
+    }
+
+    #[test]
+    fn pivot_whose_source_is_deleted_keeps_its_values() {
+        let mut e = sales();
+        e.add_pivot(pv(&["Região"], &[])).unwrap();
+        e.change_structure(0, Structure::DeleteRows, 0, 6).unwrap();
+        assert!(e.pivots(0).is_empty());
     }
 
     #[test]

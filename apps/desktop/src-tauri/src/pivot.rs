@@ -224,6 +224,11 @@ pub struct Grid {
     pub label_cols: usize,
     /// Linhas no começo com os filtros e a linha em branco depois deles.
     pub page_rows: usize,
+    /// Para cada linha da grade, a chave do item que ela mostra (vazia no total geral);
+    /// `None` nos filtros e cabeçalhos.
+    pub row_keys: Vec<Option<Vec<String>>>,
+    /// Para cada coluna, a chave do item e o valor que ela mostra; `None` nos títulos das linhas.
+    pub col_keys: Vec<Option<(Vec<String>, usize)>>,
 }
 
 // ---------------------------------------------------------------------------
@@ -647,6 +652,8 @@ pub fn compute(pivot: &Pivot, source: &Source) -> Result<Grid, String> {
             header_rows: 1,
             label_cols: 1,
             page_rows: 0,
+            row_keys: vec![None],
+            col_keys: vec![None],
         });
     }
     // Sem valores não há o que cruzar: só a lista de itens das linhas.
@@ -676,23 +683,7 @@ pub fn compute(pivot: &Pivot, source: &Source) -> Result<Grid, String> {
             prepared.push(Prepared { index: index_of(&vf.field)?, refs: Vec::new(), expr: None });
         }
     }
-    let mut filters = Vec::new();
-    for filter in &pivot.filters {
-        let field = Field {
-            name: filter.field.clone(),
-            group: pivot
-                .rows
-                .iter()
-                .chain(&pivot.cols)
-                .find(|f| f.name == filter.field)
-                .map_or(Group::None, |f| f.group),
-            step: pivot.rows.iter().chain(&pivot.cols).find(|f| f.name == filter.field).map_or(10.0, |f| f.step),
-            sort: SortKind::LabelAsc,
-            sort_value: 0,
-            top: None,
-        };
-        filters.push((index_of(&filter.field)?, field, filter.hidden.iter().cloned().collect::<HashSet<_>>()));
-    }
+    let filters = active_filters(pivot, source)?;
 
     let mut row_labels = Labels::new();
     let mut col_labels = Labels::new();
@@ -784,6 +775,7 @@ pub fn compute(pivot: &Pivot, source: &Source) -> Result<Grid, String> {
     let mut cells = vec![vec![Out::Empty; width]; header_rows];
     let mut col_roles = vec![Role::Body; width];
     let mut col_formats: Vec<Option<String>> = vec![None; width];
+    let mut col_keys: Vec<Option<(Vec<String>, usize)>> = vec![None; width];
     // Cabeçalhos das colunas.
     let mut previous: Option<&Item> = None;
     for (n, item) in col_items.iter().enumerate() {
@@ -809,6 +801,7 @@ pub fn compute(pivot: &Pivot, source: &Source) -> Result<Grid, String> {
                 Kind::Sub => Role::Subtotal,
                 Kind::Grand => Role::Grand,
             };
+            col_keys[c] = Some((item.key.clone(), vi));
             let vf = &pivot.values[vi];
             col_formats[c] = if !vf.format.trim().is_empty() {
                 Some(vf.format.trim().to_string())
@@ -837,6 +830,7 @@ pub fn compute(pivot: &Pivot, source: &Source) -> Result<Grid, String> {
     }
 
     let mut row_roles = vec![Role::Header; header_rows];
+    let mut row_keys: Vec<Option<Vec<String>>> = vec![None; header_rows];
     let mut previous: Option<&Item> = None;
     for item in &row_items {
         let mut line = vec![Out::Empty; width];
@@ -869,6 +863,7 @@ pub fn compute(pivot: &Pivot, source: &Source) -> Result<Grid, String> {
                 }
             }
         }
+        row_keys.push(Some(item.key.clone()));
         row_roles.push(match item.kind {
             Kind::Leaf => Role::Body,
             Kind::Sub => Role::Subtotal,
@@ -904,12 +899,31 @@ pub fn compute(pivot: &Pivot, source: &Source) -> Result<Grid, String> {
         let mut roles = vec![Role::Body; page_rows];
         roles.extend(row_roles);
         row_roles = roles;
+        row_keys.splice(0..0, vec![None; page_rows]);
         page.extend(cells);
         cells = page;
         col_roles.resize(width.max(2), Role::Body);
         col_formats.resize(width.max(2), None);
+        col_keys.resize(width.max(2), None);
     }
-    Ok(Grid { cells, row_roles, col_roles, col_formats, header_rows, label_cols, page_rows })
+    Ok(Grid { cells, row_roles, col_roles, col_formats, header_rows, label_cols, page_rows, row_keys, col_keys })
+}
+
+type ActiveFilter = (usize, Field, HashSet<String>);
+
+/// Os filtros que valem para os registros: os da área de filtros.
+fn active_filters(pivot: &Pivot, source: &Source) -> Result<Vec<ActiveFilter>, String> {
+    let mut filters = Vec::new();
+    for filter in &pivot.filters {
+        let field = filter_field(pivot, filter);
+        let i = source
+            .headers
+            .iter()
+            .position(|h| h.trim() == filter.field.trim())
+            .ok_or_else(|| format!("o campo “{}” não existe nos dados de origem", filter.field))?;
+        filters.push((i, field, filter.hidden.iter().cloned().collect::<HashSet<_>>()));
+    }
+    Ok(filters)
 }
 
 /// O campo de um filtro, com o agrupamento que ele tem nas linhas ou colunas.
@@ -923,6 +937,37 @@ fn filter_field(pivot: &Pivot, filter: &Filter) -> Field {
         sort_value: 0,
         top: None,
     }
+}
+
+/// Índices dos registros de origem que formam uma célula da tabela: os que passam
+/// pelos filtros e cujas chaves começam por `row_key` e `col_key`.
+pub fn detail(pivot: &Pivot, source: &Source, row_key: &[String], col_key: &[String]) -> Result<Vec<usize>, String> {
+    let index_of = |name: &str| -> Result<usize, String> {
+        source
+            .headers
+            .iter()
+            .position(|h| h.trim() == name.trim())
+            .ok_or_else(|| format!("o campo “{name}” não existe nos dados de origem"))
+    };
+    let rows: Vec<usize> = pivot.rows.iter().map(|f| index_of(&f.name)).collect::<Result<_, _>>()?;
+    let cols: Vec<usize> = pivot.cols.iter().map(|f| index_of(&f.name)).collect::<Result<_, _>>()?;
+    let filters = active_filters(pivot, source)?;
+    let mut found = Vec::new();
+    for (n, record) in source.rows.iter().enumerate() {
+        let cell = |i: usize| record.get(i).cloned().unwrap_or_default();
+        if filters.iter().any(|(i, field, hidden)| hidden.contains(&label_of(field, &cell(*i)).text)) {
+            continue;
+        }
+        let matches = |fields: &[Field], idx: &[usize], key: &[String]| {
+            key.iter().enumerate().all(|(level, want)| {
+                fields.get(level).zip(idx.get(level)).is_some_and(|(field, &i)| label_of(field, &cell(i)).text == *want)
+            })
+        };
+        if matches(&pivot.rows, &rows, row_key) && matches(&pivot.cols, &cols, col_key) {
+            found.push(n);
+        }
+    }
+    Ok(found)
 }
 
 /// Os itens distintos de um campo, na ordem natural (para a lista de filtro).

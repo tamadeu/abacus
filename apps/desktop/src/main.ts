@@ -1571,6 +1571,20 @@ async function change(label: string, action: () => Promise<void>) {
   await refresh();
 }
 
+/** Abre numa planilha nova os registros por trás de uma célula da tabela dinâmica. */
+async function showPivotDetail(id: number, cell: Cell) {
+  if (!(await write())) return;
+  try {
+    const index = await engine.pivotDetail(id, cell.row, cell.col);
+    markModified();
+    await loadSheets();
+    await showSheet(index);
+    statusEl.textContent = "Registros de origem desta célula";
+  } catch (error) {
+    statusEl.textContent = `Detalhar: ${error}`;
+  }
+}
+
 /** Mescla a seleção, ou desfaz a mesclagem se a célula ativa já é mesclada. */
 async function toggleMerge() {
   const range = selectedRange();
@@ -2671,6 +2685,15 @@ canvas.addEventListener("pointercancel", endDrag);
 // Dois cliques na borda de uma coluna ajustam a largura ao conteúdo visível.
 canvas.addEventListener("dblclick", (event) => {
   const { px, py } = pointerAt(event);
+  // Dois cliques num valor da tabela dinâmica abrem os registros de origem.
+  if (px >= HEADER_WIDTH && py >= HEADER_HEIGHT && editMode === null) {
+    const cell = cellAt(px, py);
+    const owner = pivotPanel.at(cell.col, cell.row);
+    if (owner && !gripAt(px, py)) {
+      void showPivotDetail(owner.id, cell);
+      return;
+    }
+  }
   const grip = gripAt(px, py);
   const chart = px >= HEADER_WIDTH && py >= HEADER_HEIGHT ? chartAt(px, py) : null;
   if (chart) {

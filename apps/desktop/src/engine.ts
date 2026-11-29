@@ -562,6 +562,8 @@ export interface Engine {
   applyFilter(sheet: number, range: Range, col: number, allowed: string[]): Promise<number>;
   /** Regras de formatação condicional da planilha, da de maior prioridade para a de menor. */
   pivots(sheet: number): Promise<Pivot[]>;
+  /** Abre numa planilha nova os registros por trás de uma célula da tabela; devolve o índice dela. */
+  pivotDetail(id: number, row: number, col: number): Promise<number>;
   pivotFields(sheet: number, source: string): Promise<string[]>;
   pivotItems(sheet: number, source: string, field: PivotField): Promise<string[]>;
   addPivot(pivot: Pivot): Promise<Pivot>;
@@ -828,6 +830,10 @@ class TauriEngine implements Engine {
 
   applyFilter(sheet: number, range: Range, col: number, allowed: string[]): Promise<number> {
     return invoke("apply_filter", { sheet, range, col, allowed });
+  }
+
+  pivotDetail(id: number, row: number, col: number): Promise<number> {
+    return invoke("pivot_detail", { id, row, col });
   }
 
   pivots(sheet: number): Promise<Pivot[]> {
@@ -1206,6 +1212,10 @@ class PreviewEngine implements Engine {
 
   async applyFilter(): Promise<number> {
     return 0;
+  }
+
+  async pivotDetail(): Promise<number> {
+    throw new Error("não há detalhes na prévia");
   }
 
   async pivots(): Promise<Pivot[]> {

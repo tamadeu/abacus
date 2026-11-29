@@ -149,7 +149,7 @@ pub struct Chart {
 
 /// Para onde vai o início (ou o fim) de uma faixa quando linhas ou colunas
 /// entram ou saem. `None` se, ao excluir, o ponto some e `end` pede a anterior.
-fn shift_point(x: u32, index: u32, count: u32, insert: bool, end: bool) -> u32 {
+pub(crate) fn shift_point(x: u32, index: u32, count: u32, insert: bool, end: bool) -> u32 {
     if insert {
         return if x >= index { x + count } else { x };
     }

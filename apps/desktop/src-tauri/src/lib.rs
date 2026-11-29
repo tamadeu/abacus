@@ -341,6 +341,12 @@ fn export_csv(state: State<'_, AppState>, sheet: u32, path: String) -> Result<()
     state.with(|engine| engine.save_csv(sheet, &path))
 }
 
+/// Abre numa planilha nova os registros por trás de uma célula da tabela dinâmica.
+#[tauri::command]
+fn pivot_detail(state: State<'_, AppState>, id: u32, row: u32, col: u32) -> Result<u32, String> {
+    state.with(|engine| engine.pivot_detail(id, row, col))
+}
+
 /// A proteção de uma planilha.
 #[tauri::command]
 fn get_protection(state: State<'_, AppState>, sheet: u32) -> Result<protection::ProtectionView, String> {
@@ -663,6 +669,7 @@ pub fn run() {
             startup_file,
             save_file,
             export_csv,
+            pivot_detail,
             get_protection,
             set_protected,
             set_unlocked,
