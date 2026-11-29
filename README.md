@@ -66,6 +66,7 @@ Projeto no início. O que já funciona:
   tachado, fonte e tamanho da fonte (escolhidos numa lista ou digitados), cor do texto, cor de fundo, alinhamento
   horizontal e vertical e formato numérico
   (geral, duas casas, moeda, porcentagem, mais e menos casas decimais), com Ctrl+B, Ctrl+I e Ctrl+U.
+  "Formatar como tabela" aplica um de seis estilos (cabeçalho em destaque e linhas alternadas) à seleção ou à tabela em volta da célula ativa; é só formatação, não cria uma tabela do Excel.
   O pincel de formatação copia o estilo da célula ativa para a próxima seleção, num passo só do desfazer.
 - Larguras de coluna e alturas de linha: vêm do arquivo, mudam arrastando a
   borda do cabeçalho, e dois cliques na borda ajustam a coluna ao conteúdo.

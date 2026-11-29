@@ -360,6 +360,14 @@ export type StyleProperty =
   | "font"
   | "fontsize";
 
+/** Cores de um estilo de tabela. */
+export interface TableStyle {
+  headerFill: string;
+  headerText: string;
+  bandFill: string;
+  borders: boolean;
+}
+
 /** O estilo de uma célula, para aplicar a outras (pincel de formatação). */
 export interface PaintStyle {
   bold: boolean;
@@ -449,6 +457,8 @@ export interface Engine {
   format(sheet: number, range: Range, property: StyleProperty, value: string): Promise<void>;
   /** Aplica o estilo de uma célula ao intervalo, num passo só do desfazer. */
   paintCells(sheet: number, range: Range, style: PaintStyle): Promise<void>;
+  /** Formata o intervalo como tabela: cabeçalho e linhas alternadas. */
+  formatAsTable(sheet: number, range: Range, style: TableStyle): Promise<void>;
   /** Apaga o conteúdo das células do intervalo, mantendo o estilo. */
   clearCells(sheet: number, range: Range): Promise<void>;
   /** Mescla o intervalo numa célula só, centralizada. */
@@ -646,6 +656,10 @@ class TauriEngine implements Engine {
 
   paintCells(sheet: number, range: Range, style: PaintStyle): Promise<void> {
     return invoke("paint_cells", { sheet, range, style: { ...style, num_fmt: style.numFmt } });
+  }
+
+  formatAsTable(sheet: number, range: Range, style: TableStyle): Promise<void> {
+    return invoke("format_as_table", { sheet, range, style });
   }
 
   clearCells(sheet: number, range: Range): Promise<void> {
@@ -928,6 +942,8 @@ class PreviewEngine implements Engine {
   async format(): Promise<void> {}
 
   async paintCells(): Promise<void> {}
+
+  async formatAsTable(): Promise<void> {}
 
   async merge(): Promise<void> {}
 

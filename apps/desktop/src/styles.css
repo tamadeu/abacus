@@ -1314,3 +1314,51 @@ footer {
   width: 44px;
   text-align: center;
 }
+
+/* Galeria de estilos de tabela. */
+#table-menu {
+  position: fixed;
+  z-index: 30;
+  display: grid;
+  grid-template-columns: repeat(3, 96px);
+  gap: 6px;
+  padding: 8px;
+  border: 1px solid #c6c6c6;
+  background: #fff;
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.18);
+}
+
+#table-menu[hidden] {
+  display: none;
+}
+
+#table-menu button {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  padding: 6px;
+  border: 1px solid transparent;
+  border-radius: 2px;
+  background: transparent;
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+}
+
+#table-menu button:hover {
+  border-color: #c6c6c6;
+  background: #e0e7ff;
+}
+
+.table-preview {
+  display: flex;
+  flex-direction: column;
+  width: 72px;
+  border: 1px solid #c6c6c6;
+}
+
+.table-preview i {
+  display: block;
+  height: 10px;
+}

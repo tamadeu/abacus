@@ -245,6 +245,20 @@ pub enum CellKind {
     Error,
 }
 
+/// Cores de um estilo de tabela: o cabeçalho e as linhas alternadas.
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct TableStyle {
+    /// Fundo do cabeçalho, `#RRGGBB`; vazio deixa sem fundo.
+    pub header_fill: String,
+    /// Cor do texto do cabeçalho, `#RRGGBB`; vazio usa a padrão.
+    pub header_text: String,
+    /// Fundo das linhas ímpares de dados, `#RRGGBB`; vazio deixa sem fundo.
+    pub band_fill: String,
+    /// Contorno e linha sob o cabeçalho.
+    pub borders: bool,
+}
+
 /// O estilo de uma célula, para copiar para outras (pincel de formatação).
 #[derive(Debug, Deserialize)]
 pub struct PaintStyle {
@@ -1456,6 +1470,45 @@ impl Engine {
         }
         self.model.group_undo_since(depth);
         Ok(())
+    }
+
+    /// Formata o intervalo como uma tabela: a primeira linha é o cabeçalho
+    /// (negrito, cores) e as linhas de dados alternam fundo, num passo só do
+    /// desfazer. Substitui o fundo e o negrito do que já havia ali.
+    pub fn format_as_table(&mut self, sheet: u32, range: Range, style: &TableStyle) -> Result<(), String> {
+        if range.rows < 2 || range.cols < 1 {
+            return Err("selecione pelo menos o cabeçalho e uma linha de dados".into());
+        }
+        if u64::from(range.rows) * u64::from(range.cols) > 200_000 {
+            return Err("a tabela é grande demais para formatar de uma vez".into());
+        }
+        let depth = self.model.undo_depth();
+        let result = (|| {
+            let header = Range { rows: 1, ..range };
+            let data = Range { row: range.row + 1, rows: range.rows - 1, ..range };
+            self.format(sheet, data, StyleProperty::Fill, "")?;
+            self.format(sheet, data, StyleProperty::Bold, "false")?;
+            if style.header_fill.is_empty() {
+                self.format(sheet, header, StyleProperty::Fill, "")?;
+            } else {
+                self.format(sheet, header, StyleProperty::Fill, &style.header_fill)?;
+            }
+            self.format(sheet, header, StyleProperty::Color, &style.header_text)?;
+            self.format(sheet, header, StyleProperty::Bold, "true")?;
+            if !style.band_fill.is_empty() {
+                for offset in (0..data.rows).step_by(2) {
+                    let band = Range { row: data.row + offset, rows: 1, ..data };
+                    self.format(sheet, band, StyleProperty::Fill, &style.band_fill)?;
+                }
+            }
+            if style.borders {
+                self.set_border(sheet, range, BorderKind::Outer)?;
+                self.set_border(sheet, header, BorderKind::Bottom)?;
+            }
+            Ok(())
+        })();
+        self.model.group_undo_since(depth);
+        result
     }
 
     /// Desfaz a última edição, se houver.
@@ -3462,5 +3515,34 @@ mod tests {
         e.undo().unwrap();
         assert_eq!(e.model.undo_depth(), depth);
         assert_eq!(e.view_of_cell(0, 1, 0).unwrap().unwrap().style, None);
+    }
+
+    #[test]
+    fn formats_a_range_as_a_table_in_one_undo_step() {
+        let mut e = Engine::new().unwrap();
+        for (row, text) in ["Nome", "Ana", "Bia", "Caio"].iter().enumerate() {
+            e.set_cell(0, 0, row as u32, text).unwrap();
+        }
+        let style = TableStyle {
+            header_fill: "#4f46e5".into(),
+            header_text: "#ffffff".into(),
+            band_fill: "#e0e7ff".into(),
+            borders: false,
+        };
+        let depth = e.model.undo_depth();
+        e.format_as_table(0, Range { col: 0, row: 0, cols: 1, rows: 4 }, &style).unwrap();
+        let at = |e: &Engine, row| e.view_of_cell(0, 0, row).unwrap().unwrap().style;
+        let header = at(&e, 0).unwrap();
+        assert!(header.bold);
+        assert_eq!(header.fill.as_deref(), Some("#4f46e5"));
+        assert_eq!(header.color.as_deref(), Some("#ffffff"));
+        // Linhas de dados: a primeira e a terceira com fundo, a do meio sem.
+        assert_eq!(at(&e, 1).unwrap().fill.as_deref(), Some("#e0e7ff"));
+        assert_eq!(at(&e, 2), None);
+        assert_eq!(at(&e, 3).unwrap().fill.as_deref(), Some("#e0e7ff"));
+        assert!(e.format_as_table(0, Range { col: 0, row: 0, cols: 1, rows: 1 }, &style).is_err());
+        e.undo().unwrap();
+        assert_eq!(e.model.undo_depth(), depth);
+        assert_eq!(at(&e, 0), None);
     }
 }

@@ -7,6 +7,7 @@ import {
   type Direction,
   type FilterOptions,
   type PaintStyle,
+  type TableStyle,
   type Validation,
   type Range,
   type SheetInfo,
@@ -22,6 +23,7 @@ import { setupPivotPanel } from "./pivot";
 import { setupValidationPanel } from "./validation";
 import FUNCTIONS from "./functions.json";
 import { withDecimals } from "./number-format";
+import { TABLE_STYLES } from "./table-styles";
 import { formulaRefs } from "./refs";
 
 const HEADER_WIDTH = 48;
@@ -2920,6 +2922,7 @@ document.addEventListener("click", (event) => {
 document.addEventListener("keydown", (event) => {
   if (event.key === "Escape") {
     closeLibrary();
+    tableMenu.hidden = true;
     if (painter) setPainter(null);
   }
 });
@@ -3002,6 +3005,63 @@ async function applyPainter(style: PaintStyle) {
   // Uma fonte maior pode pedir linhas mais altas, como no Excel.
   if (target.rows <= 100) for (let row = target.row; row < target.row + target.rows; row++) await fitRow({ col: target.col, row });
 }
+
+// Galeria "Formatar como tabela".
+const tableMenu = document.createElement("div");
+tableMenu.id = "table-menu";
+tableMenu.hidden = true;
+document.body.append(tableMenu);
+
+async function applyTableStyle(style: TableStyle) {
+  tableMenu.hidden = true;
+  if (!(await write())) return;
+  try {
+    let range = selectedRange();
+    if (range.cols === 1 && range.rows === 1) range = await engine.dataRegion(sheet, range.col, range.row);
+    if (range.rows < 2) {
+      statusEl.textContent = "Selecione o cabeçalho e as linhas de dados da tabela";
+      return;
+    }
+    await engine.formatAsTable(sheet, range, style);
+    markModified();
+    statusEl.textContent = "Pronto";
+  } catch (error) {
+    statusEl.textContent = `Erro ao formatar como tabela: ${error}`;
+  }
+  canvas.focus();
+  await refresh();
+}
+
+for (const { name, style } of TABLE_STYLES) {
+  const item = document.createElement("button");
+  item.type = "button";
+  const preview = document.createElement("span");
+  preview.className = "table-preview";
+  for (const [index, fill] of [style.headerFill || "#ffffff", "#ffffff", style.bandFill].entries()) {
+    const stripe = document.createElement("i");
+    stripe.style.background = fill;
+    if (index === 0 && style.headerFill === "") stripe.style.borderBottom = "2px solid #000";
+    preview.append(stripe);
+  }
+  item.append(preview, name);
+  item.addEventListener("click", () => void applyTableStyle(style));
+  tableMenu.append(item);
+}
+$("#table-style-btn").addEventListener("click", (event) => {
+  event.stopPropagation();
+  if (!engine.formatting) return;
+  if (!tableMenu.hidden) {
+    tableMenu.hidden = true;
+    return;
+  }
+  const box = (event.currentTarget as HTMLElement).getBoundingClientRect();
+  tableMenu.hidden = false;
+  tableMenu.style.left = `${Math.min(box.left, window.innerWidth - tableMenu.offsetWidth - 8)}px`;
+  tableMenu.style.top = `${box.bottom + 2}px`;
+});
+document.addEventListener("click", (event) => {
+  if (!tableMenu.contains(event.target as Node)) tableMenu.hidden = true;
+});
 
 for (const button of document.querySelectorAll<HTMLElement>("[data-size]")) {
   button.addEventListener("click", () => {

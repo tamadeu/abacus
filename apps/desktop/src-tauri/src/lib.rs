@@ -20,7 +20,7 @@ use charts::{Chart, ChartKind};
 use conditional::CondRule;
 use engine::{
     Axis, BorderKind, CellPos, ChartView, Direction, Engine, FillAxis, FilterOptions, PaintStyle, Range, SheetInfo,
-    Stats, Structure, StyleProperty, View,
+    Stats, Structure, StyleProperty, TableStyle, View,
 };
 use pivot::Pivot;
 use tauri::{AppHandle, State};
@@ -88,6 +88,12 @@ fn format_cells(
 #[tauri::command]
 fn paint_cells(state: State<'_, AppState>, sheet: u32, range: Range, style: PaintStyle) -> Result<(), String> {
     state.with(|engine| engine.paint(sheet, range, &style))
+}
+
+/// Formata o intervalo como tabela (cabeçalho e linhas alternadas).
+#[tauri::command]
+fn format_as_table(state: State<'_, AppState>, sheet: u32, range: Range, style: TableStyle) -> Result<(), String> {
+    state.with(|engine| engine.format_as_table(sheet, range, &style))
 }
 
 /// Apaga o conteúdo das células do intervalo, mantendo o estilo.
@@ -523,6 +529,7 @@ pub fn run() {
             get_view,
             format_cells,
             paint_cells,
+            format_as_table,
             clear_cells,
             merge_cells,
             unmerge_cells,
