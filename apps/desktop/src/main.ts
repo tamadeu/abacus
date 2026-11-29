@@ -42,8 +42,8 @@ const COLORS = {
   line: "#d4d4d4",
   header: "#e6e6e6",
   headerActive: "#d2d2d2",
-  headerActiveInk: "#185c37",
-  accent: "#217346",
+  headerActiveInk: "#3730A3",
+  accent: "#4F46E5",
   selection: "rgba(33, 115, 70, 0.12)",
   /** Divisa entre a parte congelada e a que rola. */
   frozenLine: "#9d9db5",

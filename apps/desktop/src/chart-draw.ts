@@ -1,12 +1,12 @@
 import type { ChartInfo } from "./engine";
 
 /** Cores das séries, as mesmas do arquivo gravado. */
-export const SERIES_COLORS = ["#4F46E5", "#F59E0B", "#10B981", "#EF4444", "#3B82F6", "#8B5CF6", "#EC4899", "#14B8A6"];
+export const SERIES_COLORS = ["#4F46E5", "#F59E0B", "#0EA5E9", "#EF4444", "#3B82F6", "#8B5CF6", "#EC4899", "#A78BFA"];
 
 const INK = "#1b1b29";
 const MUTED = "#5b5b6b";
 const LINE = "#e4e4ec";
-const ACCENT = "#217346";
+const ACCENT = "#4F46E5";
 const FONT = "Inter, system-ui, sans-serif";
 /** Lado, em pixels, da alça de redimensionar. */
 export const CHART_HANDLE = 9;
