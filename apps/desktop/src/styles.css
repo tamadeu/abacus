@@ -3,8 +3,8 @@
   --muted: #5b5b6b;
   --line: #e4e4ec;
   --surface: #f6f6fa;
-  --accent: #217346;
-  --accent-ink: #185c37;
+  --accent: #4F46E5;
+  --accent-ink: #3730A3;
   --ribbon: #f3f3f3;
   font-family: Inter, system-ui, -apple-system, "Segoe UI", sans-serif;
   font-size: 14px;
@@ -72,7 +72,7 @@ body {
   background: rgba(255, 255, 255, 0.18);
 }
 
-/* Abas da faixa de opções, no estilo do Excel: barra verde, aba ativa cinza-clara. */
+/* Abas da faixa de opções, no estilo do Excel: barra índigo, aba ativa cinza-clara. */
 .tabs {
   display: flex;
   gap: 0;
@@ -137,8 +137,8 @@ body {
 }
 
 .toolbar button[aria-pressed="true"] {
-  border-color: #a9c9b7;
-  background: #cfe5d8;
+  border-color: #a5b4fc;
+  background: #c7d2fe;
   color: var(--accent-ink);
 }
 
@@ -212,7 +212,7 @@ body {
 
 .fn-arg {
   font-weight: 700;
-  color: #185c37;
+  color: #3730A3;
 }
 
 .fn-doc {
@@ -221,8 +221,8 @@ body {
 }
 
 #suggest li[aria-selected="true"] {
-  background: #e1efe6;
-  color: #185c37;
+  background: #e0e7ff;
+  color: #3730A3;
 }
 
 /* Menu que abre com o botão direito na grade. */
@@ -921,8 +921,8 @@ footer {
 
 #dv-menu li:hover,
 #dv-menu li[aria-selected="true"] {
-  background: #e1efe6;
-  color: #185c37;
+  background: #e0e7ff;
+  color: #3730A3;
 }
 
 /* Painel de campos da tabela dinâmica, encaixado à direita da grade. */
@@ -997,7 +997,7 @@ footer {
 }
 
 .pvt-field:hover {
-  border-color: #217346;
+  border-color: #4F46E5;
 }
 
 #pivot-panel > * {
@@ -1056,7 +1056,7 @@ footer {
 }
 
 .pvt-chip[data-open="true"] {
-  border-color: #217346;
+  border-color: #4F46E5;
   background: #eef2ff;
 }
 
@@ -1160,8 +1160,8 @@ footer {
 }
 
 #pivot-menu li:hover {
-  background: #e1efe6;
-  color: #185c37;
+  background: #e0e7ff;
+  color: #3730A3;
 }
 
 #zoom-box {
