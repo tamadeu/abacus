@@ -1,5 +1,7 @@
+import { EXTRA_HELP } from "./function-help-extra";
+
 /**
- * Ajuda das funções mais usadas: os argumentos (opcionais entre colchetes; `…`
+ * Ajuda das funções: os argumentos (opcionais entre colchetes; `…`
  * marca que pode se repetir) e uma frase sobre o que a função faz.
  */
 export interface FunctionHelp {
@@ -9,7 +11,7 @@ export interface FunctionHelp {
 
 const h = (doc: string, ...args: string[]): FunctionHelp => ({ doc, args });
 
-export const FUNCTION_HELP: Record<string, FunctionHelp> = {
+const BASE_HELP: Record<string, FunctionHelp> = {
   // Matemática
   SOMA: h("Soma os números dos argumentos.", "núm1", "[núm2]", "…"),
   SOMASE: h("Soma as células que atendem a um critério.", "intervalo", "critério", "[intervalo_soma]"),
@@ -289,6 +291,9 @@ export const FUNCTION_HELP: Record<string, FunctionHelp> = {
   PREÇO: h("Preço por R$ 100 de valor nominal de um título que paga juros periódicos.", "liquidação", "vencimento", "taxa", "lucro", "resgate", "frequência", "[base]"),
   "TIPO.ERRO": h("Número que corresponde a um tipo de erro (por exemplo, 2 para #DIV/0!).", "valor_erro"),
 };
+
+/** Ajuda de todas as funções; a das mais usadas fica em `BASE_HELP`. */
+export const FUNCTION_HELP: Record<string, FunctionHelp> = { ...EXTRA_HELP, ...BASE_HELP };
 
 /**
  * A função cujos parênteses estão abertos na posição do cursor, e em qual
