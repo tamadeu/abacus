@@ -1223,7 +1223,14 @@ impl Engine {
     /// o mesmo que o Abacus copiou por último, a colagem leva fórmulas e
     /// estilos; se vier de outro programa, entra como texto separado por
     /// tabulações.
-    pub fn paste(&mut self, sheet: u32, col: u32, row: u32, text: &str) -> Result<Option<Range>, String> {
+    pub fn paste(
+        &mut self,
+        sheet: u32,
+        col: u32,
+        row: u32,
+        text: &str,
+        html: Option<&str>,
+    ) -> Result<Option<Range>, String> {
         let (row, col) = to_ironcalc(col, row)?;
         self.select(sheet, row, col, row, col)?;
         match &self.copied {
@@ -1237,7 +1244,13 @@ impl Engine {
             _ if text.trim().is_empty() => return Ok(None),
             _ => {
                 let target = Area { sheet, row, column: col, width: 1, height: 1 };
+                let depth = self.model.undo_depth();
                 self.model.paste_csv_string(&target, text)?;
+                if let Some(table) = html.and_then(crate::html_paste::parse_table) {
+                    self.style_pasted(sheet, &table)?;
+                }
+                // O texto e a formatação voltam juntos no desfazer.
+                self.model.group_undo_since(depth);
             }
         }
         // O IronCalc deixa selecionado o intervalo que acabou de preencher.
@@ -1248,6 +1261,53 @@ impl Engine {
             cols: (last_col - first_col + 1) as u32,
             rows: (last_row - first_row + 1) as u32,
         }))
+    }
+
+    /// Aplica a formatação de uma tabela HTML ao intervalo que acabou de ser
+    /// colado. Só se as medidas batem com as do texto: do contrário não dá
+    /// para saber que célula é qual (mesclagens complicadas, por exemplo).
+    fn style_pasted(&mut self, sheet: u32, table: &[Vec<crate::html_paste::PastedCell>]) -> Result<(), String> {
+        let [first_row, first_col, last_row, last_col] = self.model.get_selected_view().range;
+        let rows = (last_row - first_row + 1) as usize;
+        let cols = (last_col - first_col + 1) as usize;
+        let table_cols = table.iter().map(Vec::len).max().unwrap_or(0);
+        if table.len() != rows || table_cols != cols || rows * cols > MAX_PASTE_STYLED {
+            return Ok(());
+        }
+        self.model.pause_evaluation();
+        let result = (|| {
+            for (r, line) in table.iter().enumerate() {
+                for (c, cell) in line.iter().enumerate().filter(|(_, cell)| cell.is_styled()) {
+                    let at =
+                        Area { sheet, row: first_row + r as i32, column: first_col + c as i32, width: 1, height: 1 };
+                    let mut set = |path: &str, value: &str| self.model.update_range_style(&at, path, value);
+                    if cell.bold {
+                        set("font.b", "true")?;
+                    }
+                    if cell.italic {
+                        set("font.i", "true")?;
+                    }
+                    if cell.underline {
+                        set("font.u", "true")?;
+                    }
+                    if cell.strike {
+                        set("font.strike", "true")?;
+                    }
+                    if let Some(color) = &cell.color {
+                        set("font.color", color)?;
+                    }
+                    if let Some(fill) = &cell.fill {
+                        set("fill.color", fill)?;
+                    }
+                    if let Some(align) = cell.align {
+                        set("alignment.horizontal", align)?;
+                    }
+                }
+            }
+            Ok(())
+        })();
+        self.model.resume_evaluation();
+        result
     }
 
     /// Seleciona um intervalo no IronCalc, que copia e cola sempre a seleção.
@@ -1345,6 +1405,8 @@ impl Engine {
 /// Colunas e linhas de uma planilha, iguais às do Excel.
 pub(crate) const MAX_COLS: i32 = 16_384;
 pub(crate) const MAX_ROWS: i32 = 1_048_576;
+/// Acima disso a colagem leva só o texto, sem a formatação.
+const MAX_PASTE_STYLED: usize = 20_000;
 
 /// Tamanhos de colunas (ou linhas) a partir de `first`, até cobrir `extent`
 /// pixels, chegar ao fim da planilha ou atingir `limit` itens.
@@ -2380,19 +2442,19 @@ mod tests {
         let text = e.copy(0, range(2, 0, 1, 1), false).unwrap();
         assert_eq!(text, "30");
         // Colar uma linha abaixo ajusta as referências, como no Excel.
-        let pasted = e.paste(0, 2, 1, &text).unwrap();
+        let pasted = e.paste(0, 2, 1, &text, None).unwrap();
         assert_eq!(pasted, Some(range(2, 1, 1, 1)));
         let copy = cell(&e, 2, 1).unwrap();
         assert_eq!((copy.input.as_str(), copy.display.as_str()), ("=A2+B2", "11"));
         assert!(copy.style.unwrap().bold);
         // A origem continua lá e dá para colar de novo.
         assert_eq!(shown(&e, 2, 0), "30");
-        assert_eq!(e.paste(0, 4, 4, &text).unwrap(), Some(range(4, 4, 1, 1)));
+        assert_eq!(e.paste(0, 4, 4, &text, None).unwrap(), Some(range(4, 4, 1, 1)));
 
         // Um intervalo sai como texto separado por tabulações e quebras de linha.
         let block = e.copy(0, range(0, 0, 2, 2), false).unwrap();
         assert_eq!(block, "10\t20\n5\t6");
-        assert_eq!(e.paste(0, 0, 5, &block).unwrap(), Some(range(0, 5, 2, 2)));
+        assert_eq!(e.paste(0, 0, 5, &block, None).unwrap(), Some(range(0, 5, 2, 2)));
         assert_eq!([shown(&e, 0, 5), shown(&e, 1, 5), shown(&e, 0, 6), shown(&e, 1, 6)], ["10", "20", "5", "6"]);
 
         e.undo().unwrap();
@@ -2406,14 +2468,14 @@ mod tests {
         // Recortar não mexe em nada até colar.
         assert_eq!(shown(&e, 0, 0), "10");
 
-        assert_eq!(e.paste(0, 0, 3, &text).unwrap(), Some(range(0, 3, 2, 1)));
+        assert_eq!(e.paste(0, 0, 3, &text, None).unwrap(), Some(range(0, 3, 2, 1)));
         assert!(cell(&e, 0, 0).is_none());
         assert!(cell(&e, 1, 0).is_none());
         assert_eq!(shown(&e, 0, 3), "10");
         assert_eq!(shown(&e, 1, 3), "20");
 
         // Colar de novo o mesmo texto já não move: entra como texto de fora.
-        e.paste(0, 0, 6, &text).unwrap();
+        e.paste(0, 0, 6, &text, None).unwrap();
         assert_eq!(shown(&e, 0, 3), "10");
         assert_eq!(shown(&e, 0, 6), "10");
     }
@@ -2422,7 +2484,7 @@ mod tests {
     fn pastes_text_from_other_programs() {
         let mut e = engine(&[(0, 0, "antigo")]);
         // Texto que não saiu do Abacus, com quebras de linha do Windows.
-        let pasted = e.paste(0, 1, 1, "Nome\tValor\r\nAna\t1.234,56\r\nBia\t=2+3\r\n").unwrap();
+        let pasted = e.paste(0, 1, 1, "Nome\tValor\r\nAna\t1.234,56\r\nBia\t=2+3\r\n", None).unwrap();
         assert_eq!(pasted, Some(range(1, 1, 2, 3)));
         assert_eq!(shown(&e, 1, 1), "Nome");
         let number = cell(&e, 2, 2).unwrap();
@@ -2430,13 +2492,13 @@ mod tests {
         assert_eq!(shown(&e, 2, 3), "5");
 
         // Área de transferência vazia: nada a colar e nada muda.
-        assert_eq!(e.paste(0, 0, 0, "  ").unwrap(), None);
+        assert_eq!(e.paste(0, 0, 0, "  ", None).unwrap(), None);
         assert_eq!(shown(&e, 0, 0), "antigo");
 
         // O Abacus copiou algo, mas depois o usuário copiou outra coisa em
         // outro programa: vale o texto de fora.
         e.copy(0, range(0, 0, 1, 1), false).unwrap();
-        e.paste(0, 5, 5, "de fora").unwrap();
+        e.paste(0, 5, 5, "de fora", None).unwrap();
         assert_eq!(shown(&e, 5, 5), "de fora");
     }
 
@@ -2445,7 +2507,7 @@ mod tests {
         let mut e = engine(&[(0, 0, "7"), (1, 0, "=A1*3")]);
         let second = e.add_sheet().unwrap();
         let text = e.copy(0, range(0, 0, 2, 1), false).unwrap();
-        assert_eq!(e.paste(second, 0, 0, &text).unwrap(), Some(range(0, 0, 2, 1)));
+        assert_eq!(e.paste(second, 0, 0, &text, None).unwrap(), Some(range(0, 0, 2, 1)));
         let formula = cell_in(&e, second, 1, 0).unwrap();
         assert_eq!((formula.input.as_str(), formula.display.as_str()), ("=A1*3", "21"));
     }
@@ -3255,5 +3317,35 @@ mod tests {
         let result = Engine::open(&path);
         fs::remove_file(&path).unwrap();
         assert!(result.is_err());
+    }
+
+    #[test]
+    fn pastes_html_formatting_in_one_undo_step() {
+        let mut e = Engine::new().unwrap();
+        let html = "<table><tr><td style=\"font-weight:bold;background:#ffff00\">Nome</td><td>Valor</td></tr>\
+                    <tr><td>Ana</td><td align=right><i>5</i></td></tr></table>";
+        let depth = e.model.undo_depth();
+        e.paste(0, 0, 0, "Nome\tValor\nAna\t5", Some(html)).unwrap();
+        let view = |e: &Engine, col, row| e.view_of_cell(0, col, row).unwrap().unwrap();
+        let header = view(&e, 0, 0).style.unwrap();
+        assert!(header.bold);
+        assert_eq!(header.fill.as_deref(), Some("#ffff00"));
+        assert_eq!(view(&e, 0, 1).style, None);
+        let value = view(&e, 1, 1).style.unwrap();
+        assert!(value.italic);
+        assert_eq!(value.align, Some(Align::Right));
+        // Um desfazer só leva texto e formatação.
+        e.undo().unwrap();
+        assert_eq!(e.model.undo_depth(), depth);
+        assert!(e.view_of_cell(0, 0, 0).unwrap().is_none());
+    }
+
+    #[test]
+    fn html_with_other_shape_than_text_only_pastes_text() {
+        let mut e = Engine::new().unwrap();
+        e.paste(0, 0, 0, "a\tb", Some("<table><tr><td><b>a</b></td></tr></table>")).unwrap();
+        let cell = e.view_of_cell(0, 0, 0).unwrap().unwrap();
+        assert_eq!(cell.input, "a");
+        assert_eq!(cell.style, None);
     }
 }

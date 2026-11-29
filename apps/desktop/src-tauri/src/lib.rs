@@ -6,6 +6,7 @@ mod charts;
 mod clipboard_html;
 mod conditional;
 mod engine;
+mod html_paste;
 mod package;
 mod pivot;
 mod pivot_sheet;
@@ -228,7 +229,9 @@ fn paste_cells(
     // A leitura falha quando a área de transferência está vazia ou guarda
     // algo que não é texto, como uma imagem; nos dois casos não há o que colar.
     let text = app.clipboard().read_text().unwrap_or_default();
-    state.with(|engine| engine.paste(sheet, col, row, &text))
+    // Tabelas copiadas de outros programas trazem a formatação em HTML.
+    let html = arboard::Clipboard::new().and_then(|mut clipboard| clipboard.get().html()).ok();
+    state.with(|engine| engine.paste(sheet, col, row, &text, html.as_deref()))
 }
 
 #[tauri::command]

@@ -116,7 +116,7 @@ Limitações conhecidas:
 - As referências coloridas aparecem na grade, mas não no texto da fórmula.
 - A ajuda das funções (descrição na lista e assinatura com o argumento atual em
   destaque) existe para as 497 funções, inclusive engenharia, banco de dados e títulos.
-- Copiar leva também uma tabela HTML (negrito, cores, alinhamento, bordas), então Word, e-mail e navegadores colam com a formatação; acima de 40 mil células vai só o texto. Colar de outros programas ainda entra só como texto.
+- Copiar leva também uma tabela HTML (negrito, cores, alinhamento, bordas), então Word, e-mail e navegadores colam com a formatação; acima de 40 mil células vai só o texto. Colar tabelas de outros programas (Excel, Word, Google Planilhas, navegadores) traz negrito, itálico, sublinhado, tachado, cores e alinhamento; fora de tabelas, e acima de 20 mil células, entra só o texto.
 - O tipo de fonte do arquivo ainda não aparece na grade.
 - Formatação condicional: regras por fórmula, por período e conjuntos de ícones
   continuam no arquivo, mas o Abacus não as desenha nem edita (só exclui as
