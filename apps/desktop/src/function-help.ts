@@ -275,6 +275,19 @@ export const FUNCTION_HELP: Record<string, FunctionHelp> = {
   SDA: h("Depreciação pelo método da soma dos anos.", "custo", "salvamento", "vida", "período"),
   DPD: h("Depreciação pelo método dos saldos decrescentes.", "custo", "salvamento", "vida", "período", "[fator]"),
   VFPLANO: h("Valor futuro com uma série de taxas de juros.", "principal", "plano"),
+  // Completando as categorias da aba Fórmulas
+  AMORLINC: h("Depreciação linear de cada período contábil (sistema contábil francês).", "custo", "data_aquisição", "primeiro_período", "valor_residual", "período", "taxa", "[base]"),
+  CLASSIFICARPOR: h("Classifica um intervalo pelos valores de outros intervalos.", "matriz", "por_matriz1", "[ordem1]", "…"),
+  CRESCIMENTO: h("Valores de uma curva de crescimento exponencial ajustada aos dados.", "y_conhecido", "[x_conhecido]", "[novo_x]", "[constante]"),
+  CÉL: h("Informações sobre a formatação, a posição ou o conteúdo de uma célula.", "tipo_info", "[ref]"),
+  DURAÇÃO: h("Duração anual de um título que paga juros periódicos.", "liquidação", "vencimento", "taxa", "lucro", "frequência", "[base]"),
+  INFORMAÇÃO: h("Informações sobre o ambiente de trabalho atual.", "tipo_info"),
+  "INV.NORM.N": h("Inverso da distribuição normal para uma média e um desvio padrão.", "probabilidade", "média", "desvio_padrão"),
+  LUCRO: h("Taxa de rendimento anual de um título que paga juros periódicos.", "liquidação", "vencimento", "taxa", "preço", "resgate", "frequência", "[base]"),
+  PGTOCAPACUM: h("Capital acumulado pago num empréstimo entre dois períodos.", "taxa", "nper", "vp", "início_período", "fim_período", "tipo"),
+  PGTOJURACUM: h("Juros acumulados pagos num empréstimo entre dois períodos.", "taxa", "nper", "vp", "início_período", "fim_período", "tipo"),
+  PREÇO: h("Preço por R$ 100 de valor nominal de um título que paga juros periódicos.", "liquidação", "vencimento", "taxa", "lucro", "resgate", "frequência", "[base]"),
+  "TIPO.ERRO": h("Número que corresponde a um tipo de erro (por exemplo, 2 para #DIV/0!).", "valor_erro"),
 };
 
 /**
