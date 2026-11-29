@@ -100,7 +100,7 @@ fn col_name(col: u32) -> String {
     name
 }
 
-fn area_text(sheet_name: &str, range: Range) -> String {
+pub(crate) fn area_text(sheet_name: &str, range: Range) -> String {
     format!(
         "'{}'!${}${}:${}${}",
         sheet_name.replace('\'', "''"),
@@ -176,6 +176,11 @@ pub fn write_into(xlsx: Vec<u8>, sheet_names: &[String], setups: &BTreeMap<u32, 
         .collect();
     if !names.is_empty() {
         let mut workbook = package::take_text(&mut parts, "xl/workbook.xml").ok_or("pasta de trabalho inválida")?;
+        // O motor já grava as áreas que leu; a nossa é a que vale.
+        while let Some(start) = workbook.find("<definedName name=\"_xlnm.Print_Area\"") {
+            let Some(end) = workbook[start..].find("</definedName>") else { break };
+            workbook.replace_range(start..start + end + "</definedName>".len(), "");
+        }
         if workbook.contains("<definedNames/>") {
             workbook = workbook.replace("<definedNames/>", &format!("<definedNames>{names}</definedNames>"));
         } else if let Some(at) = workbook.find("</definedNames>") {
@@ -188,7 +193,7 @@ pub fn write_into(xlsx: Vec<u8>, sheet_names: &[String], setups: &BTreeMap<u32, 
     package::write_parts(parts)
 }
 
-fn parse_cell(text: &str) -> Option<(u32, u32)> {
+pub(crate) fn parse_cell(text: &str) -> Option<(u32, u32)> {
     let letters: String = text.chars().filter(|c| c.is_ascii_alphabetic()).collect();
     let digits: String = text.chars().filter(|c| c.is_ascii_digit()).collect();
     let col = letters

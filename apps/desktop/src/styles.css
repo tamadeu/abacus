@@ -483,7 +483,10 @@ body {
 }
 
 #name-box {
+  width: 96px;
   min-width: 96px;
+  font: inherit;
+  font-weight: 500;
   padding: 4px 10px;
   border: 1px solid #c6c6c6;
   border-radius: 2px;
@@ -1361,4 +1364,65 @@ footer {
 .table-preview i {
   display: block;
   height: 10px;
+}
+
+/* Gerenciador de nomes. */
+#names-menu {
+  position: fixed;
+  z-index: 30;
+  width: 320px;
+  max-height: 360px;
+  overflow: auto;
+  padding: 8px;
+  border: 1px solid #c6c6c6;
+  background: #fff;
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.18);
+  font-size: 13px;
+}
+
+#names-menu[hidden] {
+  display: none;
+}
+
+#names-menu .name-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  border-radius: 2px;
+}
+
+#names-menu .name-row:hover {
+  background: #e0e7ff;
+}
+
+#names-menu .name-go {
+  flex: 1;
+  min-width: 0;
+  padding: 5px 6px;
+  border: 0;
+  background: transparent;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+#names-menu .name-go small {
+  display: block;
+  overflow: hidden;
+  color: var(--muted);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+#names-menu .name-del {
+  border: 0;
+  background: transparent;
+  color: #b42318;
+  font-size: 16px;
+  cursor: pointer;
+}
+
+#names-menu .name-empty {
+  padding: 6px;
+  color: var(--muted);
 }

@@ -1,6 +1,7 @@
 import {
   createEngine,
   DEFAULT_PAGE_SETUP,
+  type DefinedName,
   type PageSetup,
   type BorderKind,
   type CellView,
@@ -71,7 +72,7 @@ const $ = <T extends HTMLElement>(selector: string) => document.querySelector<T>
 const wrap = $("#grid-wrap");
 const canvas = $<HTMLCanvasElement>("#grid");
 const ctx = canvas.getContext("2d")!;
-const nameBox = $("#name-box");
+const nameBox = $<HTMLInputElement>("#name-box");
 const fx = $<HTMLInputElement>("#fx");
 const editor = $<HTMLInputElement>("#cell-editor");
 const menu = $("#menu");
@@ -1102,10 +1103,10 @@ function syncFormulaBar() {
   const { anchor } = pos;
   const range = selectedRange();
   const last = { col: range.col + range.cols - 1, row: range.row + range.rows - 1 };
-  if (range.rows === MAX_ROWS && range.cols === MAX_COLS) nameBox.textContent = "Tudo";
-  else if (range.rows === MAX_ROWS) nameBox.textContent = `${colName(range.col)}:${colName(last.col)}`;
-  else if (range.cols === MAX_COLS) nameBox.textContent = `${range.row + 1}:${last.row + 1}`;
-  else nameBox.textContent = singleSelection() ? cellName(anchor) : `${cellName(range)}:${cellName(last)}`;
+  if (range.rows === MAX_ROWS && range.cols === MAX_COLS) nameBox.value = "Tudo";
+  else if (range.rows === MAX_ROWS) nameBox.value = `${colName(range.col)}:${colName(last.col)}`;
+  else if (range.cols === MAX_COLS) nameBox.value = `${range.row + 1}:${last.row + 1}`;
+  else nameBox.value = singleSelection() ? cellName(anchor) : `${cellName(range)}:${cellName(last)}`;
   if (!dirty) fx.value = cells.get(key(anchor.col, anchor.row))?.input ?? "";
   scheduleStats();
   pivotPanel.sync(anchor.col, anchor.row);
@@ -3348,4 +3349,152 @@ $("#export-pdf").addEventListener("click", async () => {
     statusEl.textContent = `Erro ao exportar o PDF: ${error}`;
   }
   canvas.focus();
+});
+
+// Nomes definidos: caixa de nome e gerenciador.
+const NAME_RE = /^[\p{L}_][\p{L}\p{N}_.]*$/u;
+
+/** Referência como `B2` ou `B2:D9` (ou só colunas e linhas), em intervalo; `null` se não for uma. */
+function parseRef(text: string): Range | null {
+  const match = /^\$?([A-Za-z]{1,3})\$?(\d+)(?::\$?([A-Za-z]{1,3})\$?(\d+))?$/.exec(text.trim());
+  if (!match) return null;
+  const index = (letters: string) => [...letters.toUpperCase()].reduce((n, ch) => n * 26 + ch.charCodeAt(0) - 64, 0) - 1;
+  const [col, row] = [index(match[1]), Number(match[2]) - 1];
+  const [lastCol, lastRow] = match[3] ? [index(match[3]), Number(match[4]) - 1] : [col, row];
+  if (row < 0 || lastRow < 0 || col >= MAX_COLS || lastCol >= MAX_COLS || row >= MAX_ROWS || lastRow >= MAX_ROWS) return null;
+  return {
+    col: Math.min(col, lastCol),
+    row: Math.min(row, lastRow),
+    cols: Math.abs(lastCol - col) + 1,
+    rows: Math.abs(lastRow - row) + 1,
+  };
+}
+
+/** Vai até o intervalo (trocando de planilha, se preciso) e o seleciona. */
+async function goToRange(target: Range, onSheet = sheet) {
+  if (onSheet !== sheet) await showSheet(onSheet);
+  pos.anchor = { col: target.col, row: target.row };
+  pos.focus = { col: target.col + target.cols - 1, row: target.row + target.rows - 1 };
+  await reveal();
+  canvas.focus();
+}
+
+let nameBoxFresh = false;
+nameBox.addEventListener("focus", () => {
+  nameBoxFresh = true;
+  nameBox.select();
+});
+// O clique que dá o foco não deve desfazer a seleção do texto.
+nameBox.addEventListener("mouseup", (event) => {
+  if (nameBoxFresh) event.preventDefault();
+  nameBoxFresh = false;
+});
+nameBox.addEventListener("blur", () => syncFormulaBar());
+nameBox.addEventListener("keydown", async (event) => {
+  event.stopPropagation();
+  if (event.key === "Escape") {
+    syncFormulaBar();
+    canvas.focus();
+    return;
+  }
+  if (event.key !== "Enter") return;
+  event.preventDefault();
+  const text = nameBox.value.trim();
+  if (text === "") return;
+  const ref = parseRef(text);
+  if (ref) return goToRange(ref);
+  try {
+    const known = (await engine.definedNames()).find((item) => item.name.toLowerCase() === text.toLowerCase());
+    if (known?.target) return goToRange(known.target.range, known.target.sheet);
+    if (known) {
+      statusEl.textContent = `O nome ${known.name} não aponta para um intervalo`;
+      return;
+    }
+    if (!NAME_RE.test(text)) {
+      statusEl.textContent = "Nome inválido: use letras, números, _ e ponto, começando por letra";
+      return;
+    }
+    if (!(await write())) return;
+    await engine.defineNameForRange(text, sheet, selectedRange());
+    markModified();
+    statusEl.textContent = `Nome ${text} definido`;
+    canvas.focus();
+    await refresh();
+  } catch (error) {
+    statusEl.textContent = `Erro ao definir o nome: ${error}`;
+  }
+});
+
+const namesMenu = document.createElement("div");
+namesMenu.id = "names-menu";
+namesMenu.hidden = true;
+document.body.append(namesMenu);
+
+async function renderNames() {
+  namesMenu.replaceChildren();
+  let list: DefinedName[] = [];
+  try {
+    list = await engine.definedNames();
+  } catch (error) {
+    statusEl.textContent = `Erro ao ler os nomes: ${error}`;
+  }
+  if (list.length === 0) {
+    const empty = document.createElement("div");
+    empty.className = "name-empty";
+    empty.textContent = "Nenhum nome definido. Selecione células e use Definir nome.";
+    namesMenu.append(empty);
+  }
+  for (const item of list) {
+    const row = document.createElement("div");
+    row.className = "name-row";
+    const go = document.createElement("button");
+    go.type = "button";
+    go.className = "name-go";
+    go.textContent = item.name;
+    const refers = document.createElement("small");
+    refers.textContent = `= ${item.formula}`;
+    go.append(refers);
+    go.addEventListener("click", () => {
+      namesMenu.hidden = true;
+      if (item.target) void goToRange(item.target.range, item.target.sheet);
+    });
+    const del = document.createElement("button");
+    del.type = "button";
+    del.className = "name-del";
+    del.title = `Excluir ${item.name}`;
+    del.textContent = "×";
+    del.addEventListener("click", async () => {
+      try {
+        await engine.deleteName(item.name, item.scope);
+        markModified();
+        await refresh();
+      } catch (error) {
+        statusEl.textContent = `Erro ao excluir o nome: ${error}`;
+      }
+      await renderNames();
+    });
+    row.append(go, del);
+    namesMenu.append(row);
+  }
+}
+
+$("#names-manager").addEventListener("click", async (event) => {
+  event.stopPropagation();
+  if (!namesMenu.hidden) {
+    namesMenu.hidden = true;
+    return;
+  }
+  const box = (event.currentTarget as HTMLElement).getBoundingClientRect();
+  await renderNames();
+  namesMenu.hidden = false;
+  namesMenu.style.left = `${Math.min(box.left, window.innerWidth - namesMenu.offsetWidth - 8)}px`;
+  namesMenu.style.top = `${box.bottom + 2}px`;
+});
+$("#names-define").addEventListener("click", () => {
+  nameBox.focus();
+  nameBox.value = "";
+  statusEl.textContent = "Digite o nome para a seleção e tecle Enter";
+});
+document.addEventListener("click", (event) => {
+  if (!namesMenu.contains(event.target as Node)) namesMenu.hidden = true;
 });

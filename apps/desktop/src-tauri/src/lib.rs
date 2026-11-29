@@ -7,6 +7,7 @@ mod clipboard_html;
 mod conditional;
 mod engine;
 mod html_paste;
+mod names;
 mod package;
 mod pivot;
 mod pivot_sheet;
@@ -332,6 +333,36 @@ fn export_csv(state: State<'_, AppState>, sheet: u32, path: String) -> Result<()
     state.with(|engine| engine.save_csv(sheet, &path))
 }
 
+/// Os nomes definidos da pasta.
+#[tauri::command]
+fn list_names(state: State<'_, AppState>) -> Result<Vec<names::DefinedName>, String> {
+    state.with(|engine| Ok(engine.defined_names()))
+}
+
+/// Define (ou redefine) um nome.
+#[tauri::command]
+fn define_name(state: State<'_, AppState>, name: String, formula: String, scope: Option<u32>) -> Result<(), String> {
+    state.with(|engine| engine.define_name(&name, &formula, scope))
+}
+
+/// Define um nome para um intervalo.
+#[tauri::command]
+fn define_name_for_range(
+    state: State<'_, AppState>,
+    name: String,
+    sheet: u32,
+    range: Range,
+    scope: Option<u32>,
+) -> Result<(), String> {
+    state.with(|engine| engine.define_name_for_range(&name, sheet, range, scope))
+}
+
+/// Remove um nome.
+#[tauri::command]
+fn delete_name(state: State<'_, AppState>, name: String, scope: Option<u32>) -> Result<(), String> {
+    state.with(|engine| engine.delete_name(&name, scope))
+}
+
 /// A configuração de página de uma planilha.
 #[tauri::command]
 fn get_page_setup(state: State<'_, AppState>, sheet: u32) -> Result<print::PageSetup, String> {
@@ -603,6 +634,10 @@ pub fn run() {
             startup_file,
             save_file,
             export_csv,
+            list_names,
+            define_name,
+            define_name_for_range,
+            delete_name,
             get_page_setup,
             set_page_setup,
             export_pdf,

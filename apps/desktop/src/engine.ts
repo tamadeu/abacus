@@ -438,6 +438,15 @@ export const DEFAULT_PAGE_SETUP: PageSetup = {
   printArea: null,
 };
 
+/** Um nome definido: apelido para um intervalo ou fórmula. */
+export interface DefinedName {
+  name: string;
+  formula: string;
+  scope: number | null;
+  /** O intervalo, quando a fórmula é só uma referência a ele. */
+  target: { sheet: number; range: Range } | null;
+}
+
 export interface Engine {
   /** Aviso fixo para mostrar no cabeçalho, se houver. */
   readonly notice: string | null;
@@ -478,6 +487,13 @@ export interface Engine {
   paintCells(sheet: number, range: Range, style: PaintStyle): Promise<void>;
   /** Formata o intervalo como tabela: cabeçalho e linhas alternadas. */
   formatAsTable(sheet: number, range: Range, style: TableStyle): Promise<void>;
+  /** Os nomes definidos da pasta. */
+  definedNames(): Promise<DefinedName[]>;
+  /** Define (ou redefine) um nome para uma fórmula como `'Vendas'!$A$1:$A$10`. */
+  defineName(name: string, formula: string, scope: number | null): Promise<void>;
+  /** Define um nome para um intervalo. */
+  defineNameForRange(name: string, sheet: number, range: Range): Promise<void>;
+  deleteName(name: string, scope: number | null): Promise<void>;
   /** A configuração de página da planilha. */
   pageSetup(sheet: number): Promise<PageSetup>;
   /** Define a configuração de página da planilha. */
@@ -685,6 +701,22 @@ class TauriEngine implements Engine {
 
   formatAsTable(sheet: number, range: Range, style: TableStyle): Promise<void> {
     return invoke("format_as_table", { sheet, range, style });
+  }
+
+  definedNames(): Promise<DefinedName[]> {
+    return invoke("list_names");
+  }
+
+  defineName(name: string, formula: string, scope: number | null): Promise<void> {
+    return invoke("define_name", { name, formula, scope });
+  }
+
+  defineNameForRange(name: string, sheet: number, range: Range): Promise<void> {
+    return invoke("define_name_for_range", { name, sheet, range, scope: null });
+  }
+
+  deleteName(name: string, scope: number | null): Promise<void> {
+    return invoke("delete_name", { name, scope });
   }
 
   pageSetup(sheet: number): Promise<PageSetup> {
@@ -985,6 +1017,29 @@ class PreviewEngine implements Engine {
   async paintCells(): Promise<void> {}
 
   async formatAsTable(): Promise<void> {}
+
+  private defined: DefinedName[] = [];
+
+  async definedNames(): Promise<DefinedName[]> {
+    return [...this.defined];
+  }
+
+  async defineName(name: string, formula: string, scope: number | null): Promise<void> {
+    this.defined = this.defined.filter((item) => item.name !== name).concat({ name, formula, scope, target: null });
+  }
+
+  async defineNameForRange(name: string, sheet: number, range: Range): Promise<void> {
+    this.defined = this.defined.filter((item) => item.name !== name).concat({
+      name,
+      formula: `Plan${sheet + 1}!$A$1`,
+      scope: null,
+      target: { sheet, range },
+    });
+  }
+
+  async deleteName(name: string): Promise<void> {
+    this.defined = this.defined.filter((item) => item.name !== name);
+  }
 
   private setup: PageSetup = { ...DEFAULT_PAGE_SETUP };
 
