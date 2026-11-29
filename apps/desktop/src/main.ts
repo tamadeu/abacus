@@ -16,6 +16,7 @@ import { CHART_HANDLE, drawChart, type Box } from "./chart-draw";
 import { setupChartOptions } from "./chart-panel";
 import { setupConditionalPanel } from "./conditional";
 import { FUNCTION_HELP, argIndex, callAt } from "./function-help";
+import { FUNCTION_CATEGORIES } from "./function-library";
 import { setupPivotPanel } from "./pivot";
 import { setupValidationPanel } from "./validation";
 import FUNCTIONS from "./functions.json";
@@ -2840,6 +2841,71 @@ for (const button of document.querySelectorAll<HTMLElement>("[data-decimals]")) 
 for (const button of document.querySelectorAll<HTMLElement>("[data-autosum]")) {
   button.addEventListener("click", () => void autoFunction(button.dataset.autosum!));
 }
+// Biblioteca de funções: um botão por categoria, com a lista de funções embaixo.
+const libraryMenu = document.createElement("div");
+libraryMenu.id = "library-menu";
+libraryMenu.hidden = true;
+document.body.append(libraryMenu);
+
+function closeLibrary() {
+  libraryMenu.hidden = true;
+}
+
+/** Põe `NOME(` na célula: no ponto do cursor se já se edita, senão começa uma fórmula. */
+function insertFunction(name: string) {
+  closeLibrary();
+  if (editMode === null) {
+    startEdit(`=${name}(`, "edit");
+    return;
+  }
+  if (!editor.value.startsWith("=")) editor.value = `=${editor.value}`;
+  const end = editor.selectionEnd ?? editor.value.length;
+  editor.setRangeText(`${name}(`, editor.selectionStart ?? end, end, "end");
+  editor.dispatchEvent(new Event("input"));
+  editor.focus();
+}
+
+function openLibrary(category: (typeof FUNCTION_CATEGORIES)[number], anchor: HTMLElement) {
+  if (!libraryMenu.hidden && libraryMenu.dataset.category === category.id) return closeLibrary();
+  libraryMenu.dataset.category = category.id;
+  libraryMenu.replaceChildren();
+  const known = new Set(FUNCTIONS);
+  for (const name of category.names.filter((item) => known.has(item)).sort((a, b) => a.localeCompare(b, "pt-BR"))) {
+    const item = document.createElement("button");
+    item.type = "button";
+    const title = document.createElement("b");
+    title.textContent = name;
+    const doc = document.createElement("span");
+    doc.textContent = FUNCTION_HELP[name]?.doc ?? "";
+    item.append(title, doc);
+    item.addEventListener("click", () => insertFunction(name));
+    libraryMenu.append(item);
+  }
+  const box = anchor.getBoundingClientRect();
+  libraryMenu.hidden = false;
+  libraryMenu.style.left = `${Math.min(box.left, window.innerWidth - libraryMenu.offsetWidth - 8)}px`;
+  libraryMenu.style.top = `${box.bottom + 2}px`;
+}
+for (const category of FUNCTION_CATEGORIES) {
+  const button = document.createElement("button");
+  button.type = "button";
+  button.className = "big";
+  button.title = `Funções de ${category.label.toLowerCase()}`;
+  button.innerHTML = `<svg class="ic"><use href="#${category.icon}"/></svg>`;
+  button.append(category.label);
+  button.addEventListener("click", (event) => {
+    event.stopPropagation();
+    openLibrary(category, button);
+  });
+  $("#function-library").append(button);
+}
+document.addEventListener("click", (event) => {
+  if (!libraryMenu.contains(event.target as Node)) closeLibrary();
+});
+document.addEventListener("keydown", (event) => {
+  if (event.key === "Escape") closeLibrary();
+});
+
 $("#insert-function").addEventListener("click", () => {
   if (engine.formatting) startEdit("=", "enter");
 });
