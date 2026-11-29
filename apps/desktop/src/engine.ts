@@ -179,6 +179,12 @@ export interface Validation {
   value2: string;
   /** Aviso mostrado ao recusar; vazio usa o padrão. */
   message: string;
+  errorTitle: string;
+  /** Parar recusa o valor; os outros avisam e deixam continuar se a pessoa confirmar. */
+  errorStyle: "stop" | "warning" | "information";
+  /** Mensagem mostrada ao selecionar a célula. */
+  inputTitle: string;
+  inputMessage: string;
 }
 
 /** Uma regra de formatação condicional. */
@@ -478,7 +484,8 @@ export interface Engine {
   setColWidth(sheet: number, col: number, width: number): Promise<void>;
   /** Define a altura de uma linha, em pixels. */
   setRowHeight(sheet: number, row: number, height: number): Promise<void>;
-  setCell(sheet: number, col: number, row: number, input: string): Promise<void>;
+  /** Grava a célula; `confirmed` passa o que só uma regra de aviso ou informação recusaria. */
+  setCell(sheet: number, col: number, row: number, input: string, confirmed?: boolean): Promise<void>;
   /** O que cabe numa tela de `width` por `height` pixels a partir da célula dada. */
   view(sheet: number, firstCol: number, firstRow: number, width: number, height: number): Promise<View>;
   /** Altera uma propriedade de estilo nas células do intervalo. */
@@ -683,8 +690,8 @@ class TauriEngine implements Engine {
     return invoke("add_sheet");
   }
 
-  setCell(sheet: number, col: number, row: number, input: string): Promise<void> {
-    return invoke("set_cell", { sheet, col, row, input });
+  setCell(sheet: number, col: number, row: number, input: string, confirmed = false): Promise<void> {
+    return invoke("set_cell", { sheet, col, row, input, confirmed });
   }
 
   view(sheet: number, firstCol: number, firstRow: number, width: number, height: number): Promise<View> {

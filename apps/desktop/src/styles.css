@@ -910,6 +910,8 @@ footer {
 #cond-panel select,
 #dv-panel input[type="text"],
 #dv-panel select {
+  box-sizing: border-box;
+  width: 100%;
   height: 30px;
   padding: 0 8px;
   border: 1px solid var(--line);

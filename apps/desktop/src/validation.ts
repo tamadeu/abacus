@@ -48,6 +48,10 @@ export function setupValidationPanel({ engine, sheet, selection, changed }: Deps
   const value = $<HTMLInputElement>("#dv-value");
   const value2 = $<HTMLInputElement>("#dv-value2");
   const message = $<HTMLInputElement>("#dv-message");
+  const errorTitle = $<HTMLInputElement>("#dv-error-title");
+  const style = $<HTMLSelectElement>("#dv-style");
+  const inputTitle = $<HTMLInputElement>("#dv-input-title");
+  const inputMessage = $<HTMLInputElement>("#dv-input-message");
   const error = $("#dv-error");
   const save = $("#dv-save");
   const cancel = $("#dv-cancel");
@@ -115,6 +119,10 @@ export function setupValidationPanel({ engine, sheet, selection, changed }: Deps
     value.value = rule?.value ?? "";
     value2.value = rule?.value2 ?? "";
     message.value = rule?.message ?? "";
+    errorTitle.value = rule?.errorTitle ?? "";
+    style.value = rule?.errorStyle ?? "stop";
+    inputTitle.value = rule?.inputTitle ?? "";
+    inputMessage.value = rule?.inputMessage ?? "";
     syncForm();
   }
 
@@ -151,6 +159,10 @@ export function setupValidationPanel({ engine, sheet, selection, changed }: Deps
       value: value.value.trim(),
       value2: value2.hidden ? "" : value2.value.trim(),
       message: message.value.trim(),
+      errorTitle: errorTitle.value.trim(),
+      errorStyle: style.value as Validation["errorStyle"],
+      inputTitle: inputTitle.value.trim(),
+      inputMessage: inputMessage.value.trim(),
     };
     try {
       if (editing) await engine.updateValidation(sheet(), rule);

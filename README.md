@@ -39,7 +39,7 @@ Projeto no início. O que já funciona:
   intervalo), número inteiro, decimal e tamanho do texto, com condição
   (entre, maior que…) e aviso próprio. Ao digitar, o valor recusado abre um
   aviso e a célula continua em edição; a célula com lista mostra uma seta. As
-  regras vão para o `.xlsx` e voltam ao abrir.
+  regras vão para o `.xlsx` e voltam ao abrir. Cada regra pode ter uma mensagem de entrada (balão ao selecionar a célula) e um alerta de erro com título e estilo: Parar (recusa), Aviso ou Informação (perguntam se a pessoa quer continuar).
 - Tabelas dinâmicas (aba Inserir): numa planilha nova, a partir da seleção ou
   do bloco de dados em volta da célula ativa. Painel de campos à direita, com
   áreas de Filtros, Colunas, Linhas e Valores (arraste os campos ou clique

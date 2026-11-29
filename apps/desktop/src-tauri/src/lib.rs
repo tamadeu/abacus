@@ -56,8 +56,15 @@ fn xlsx_path(path: String) -> Result<PathBuf, String> {
 
 /// Grava o conteúdo de uma célula. Texto vazio apaga a célula.
 #[tauri::command]
-fn set_cell(state: State<'_, AppState>, sheet: u32, col: u32, row: u32, input: String) -> Result<(), String> {
-    state.with(|engine| engine.set_cell(sheet, col, row, &input))
+fn set_cell(
+    state: State<'_, AppState>,
+    sheet: u32,
+    col: u32,
+    row: u32,
+    input: String,
+    confirmed: Option<bool>,
+) -> Result<(), String> {
+    state.with(|engine| engine.set_cell_confirmed(sheet, col, row, &input, confirmed.unwrap_or(false)))
 }
 
 /// Devolve o que cabe numa tela de `width` por `height` pixels a partir da

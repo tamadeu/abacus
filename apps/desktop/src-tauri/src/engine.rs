@@ -678,7 +678,20 @@ impl Engine {
 
     /// Grava o conteúdo de uma célula. Texto vazio apaga a célula.
     pub fn set_cell(&mut self, sheet: u32, col: u32, row: u32, input: &str) -> Result<(), String> {
-        self.check_input(sheet, col, row, input)?;
+        self.set_cell_confirmed(sheet, col, row, input, false)
+    }
+
+    /// Como `set_cell`; com `confirmed`, passa o que só as regras de validação
+    /// do tipo aviso ou informação recusariam.
+    pub fn set_cell_confirmed(
+        &mut self,
+        sheet: u32,
+        col: u32,
+        row: u32,
+        input: &str,
+        confirmed: bool,
+    ) -> Result<(), String> {
+        self.check_input(sheet, col, row, input, confirmed)?;
         let (r, c) = to_ironcalc(col, row)?;
         let input = if input.trim().is_empty() { "" } else { input };
         let depth = self.model.undo_depth();
@@ -3076,6 +3089,10 @@ mod tests {
             value: value.into(),
             value2: value2.into(),
             message: String::new(),
+            error_title: String::new(),
+            error_style: Default::default(),
+            input_title: String::new(),
+            input_message: String::new(),
         }
     }
 

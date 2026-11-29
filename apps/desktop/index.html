@@ -532,7 +532,21 @@
           <input id="dv-value" type="text" autocomplete="off" />
           <input id="dv-value2" type="text" autocomplete="off" />
         </div>
-        <label>Aviso ao recusar (opcional) <input id="dv-message" type="text" autocomplete="off" /></label>
+        <label>Mensagem ao selecionar a célula (opcional)
+          <input id="dv-input-title" type="text" placeholder="Título" autocomplete="off" />
+          <input id="dv-input-message" type="text" placeholder="Texto" autocomplete="off" />
+        </label>
+        <label>Se o valor não passar
+          <select id="dv-style">
+            <option value="stop">Parar (recusa o valor)</option>
+            <option value="warning">Aviso (pergunta se continua)</option>
+            <option value="information">Informação (avisa e deixa continuar)</option>
+          </select>
+        </label>
+        <label>Alerta de erro (opcional)
+          <input id="dv-error-title" type="text" placeholder="Título" autocomplete="off" />
+          <input id="dv-message" type="text" placeholder="Texto do aviso" autocomplete="off" />
+        </label>
         <p id="dv-error" role="alert" hidden></p>
         <div class="filter-actions">
           <button type="button" id="dv-cancel" hidden>Cancelar edição</button>

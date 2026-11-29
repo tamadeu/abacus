@@ -38,6 +38,19 @@ pub enum ValidationOp {
     LessEqual,
 }
 
+/// O que acontece quando o valor não passa na regra.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum ErrorStyle {
+    /// Recusa o valor.
+    #[default]
+    Stop,
+    /// Avisa e deixa continuar, se a pessoa confirmar.
+    Warning,
+    /// Informa e deixa continuar, se a pessoa confirmar.
+    Information,
+}
+
 /// Uma regra de validação de dados.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -61,6 +74,17 @@ pub struct Validation {
     /// Texto do aviso; vazio usa um aviso padrão.
     #[serde(default)]
     pub message: String,
+    /// Título do aviso de erro.
+    #[serde(default)]
+    pub error_title: String,
+    #[serde(default)]
+    pub error_style: ErrorStyle,
+    /// Título da mensagem mostrada ao selecionar a célula.
+    #[serde(default)]
+    pub input_title: String,
+    /// Texto da mensagem mostrada ao selecionar a célula; vazio não mostra nada.
+    #[serde(default)]
+    pub input_message: String,
 }
 
 fn default_operator() -> ValidationOp {
@@ -198,9 +222,19 @@ impl Engine {
         })
     }
 
-    /// Recusa o que uma regra da célula não permite. Fórmulas e células
-    /// esvaziadas passam, como no Excel.
-    pub(crate) fn check_input(&self, sheet: u32, col: u32, row: u32, input: &str) -> Result<(), String> {
+    /// Confere o texto contra as regras da célula. Fórmulas e células
+    /// esvaziadas passam, como no Excel. Uma regra "Parar" recusa o valor
+    /// (`Validação: …`); "Aviso" e "Informação" pedem confirmação
+    /// (`Validação (aviso): …`, `Validação (informação): …`) e só deixam passar
+    /// com `confirmed`.
+    pub(crate) fn check_input(
+        &self,
+        sheet: u32,
+        col: u32,
+        row: u32,
+        input: &str,
+        confirmed: bool,
+    ) -> Result<(), String> {
         let text = input.trim();
         if text.is_empty() || text.starts_with('=') {
             return Ok(());
@@ -210,14 +244,22 @@ impl Engine {
             if col < range.col || col >= range.col + range.cols || row < range.row || row >= range.row + range.rows {
                 continue;
             }
-            if !self.accepts(rule, text)? {
-                let message = if rule.message.trim().is_empty() {
-                    default_message(rule)
-                } else {
-                    rule.message.trim().to_string()
-                };
-                return Err(format!("Validação: {message}"));
+            if self.accepts(rule, text)? || (confirmed && rule.error_style != ErrorStyle::Stop) {
+                continue;
             }
+            let body =
+                if rule.message.trim().is_empty() { default_message(rule) } else { rule.message.trim().to_string() };
+            let body = if rule.error_title.trim().is_empty() {
+                body
+            } else {
+                format!("{}\n\n{body}", rule.error_title.trim())
+            };
+            let prefix = match rule.error_style {
+                ErrorStyle::Stop => "Validação",
+                ErrorStyle::Warning => "Validação (aviso)",
+                ErrorStyle::Information => "Validação (informação)",
+            };
+            return Err(format!("{prefix}: {body}"));
         }
         Ok(())
     }
@@ -398,11 +440,28 @@ fn validation_xml(rule: &Validation, sheet_names: &[String]) -> String {
     } else {
         format!(" operator=\"{}\"", operator_name(rule.operator))
     };
-    let message = if rule.message.trim().is_empty() {
-        String::new()
-    } else {
-        format!(" error=\"{}\"", escape(rule.message.trim()))
-    };
+    let mut message = String::new();
+    match rule.error_style {
+        ErrorStyle::Stop => {}
+        ErrorStyle::Warning => message.push_str(" errorStyle=\"warning\""),
+        ErrorStyle::Information => message.push_str(" errorStyle=\"information\""),
+    }
+    if !rule.error_title.trim().is_empty() {
+        message.push_str(&format!(" errorTitle=\"{}\"", escape(rule.error_title.trim())));
+    }
+    if !rule.message.trim().is_empty() {
+        message.push_str(&format!(" error=\"{}\"", escape(rule.message.trim())));
+    }
+    let has_prompt = !rule.input_title.trim().is_empty() || !rule.input_message.trim().is_empty();
+    if has_prompt {
+        message.push_str(" showInputMessage=\"1\"");
+        if !rule.input_title.trim().is_empty() {
+            message.push_str(&format!(" promptTitle=\"{}\"", escape(rule.input_title.trim())));
+        }
+        if !rule.input_message.trim().is_empty() {
+            message.push_str(&format!(" prompt=\"{}\"", escape(rule.input_message.trim())));
+        }
+    }
     format!(
         "<dataValidation type=\"{kind}\"{operator} allowBlank=\"1\" showErrorMessage=\"1\"{message} sqref=\"{}\">{formulas}</dataValidation>",
         rule.range
@@ -513,6 +572,76 @@ fn read_rule(node: &Node, sheet: u32) -> Vec<Validation> {
             value: value.clone(),
             value2: value2.clone(),
             message: node.attr("error").unwrap_or_default().to_string(),
+            error_title: node.attr("errorTitle").unwrap_or_default().to_string(),
+            error_style: match node.attr("errorStyle") {
+                Some("warning") => ErrorStyle::Warning,
+                Some("information") => ErrorStyle::Information,
+                _ => ErrorStyle::Stop,
+            },
+            input_title: node.attr("promptTitle").unwrap_or_default().to_string(),
+            input_message: node.attr("prompt").unwrap_or_default().to_string(),
         })
         .collect()
+}
+
+#[cfg(test)]
+mod message_tests {
+    use super::*;
+
+    fn rule(style: ErrorStyle) -> Validation {
+        Validation {
+            id: 0,
+            sheet: 0,
+            range: "A1".into(),
+            kind: ValidationKind::Whole,
+            operator: ValidationOp::Between,
+            value: "1".into(),
+            value2: "10".into(),
+            message: "Use de 1 a 10".into(),
+            error_title: "Fora da faixa".into(),
+            error_style: style,
+            input_title: "Nota".into(),
+            input_message: "Digite de 1 a 10".into(),
+        }
+    }
+
+    #[test]
+    fn stop_refuses_warning_and_information_need_confirmation() {
+        for (style, prefix) in [
+            (ErrorStyle::Stop, "Validação: "),
+            (ErrorStyle::Warning, "Validação (aviso): "),
+            (ErrorStyle::Information, "Validação (informação): "),
+        ] {
+            let mut e = Engine::new().unwrap();
+            e.add_validation(0, rule(style)).unwrap();
+            let err = e.set_cell(0, 0, 0, "99").unwrap_err();
+            assert!(err.starts_with(prefix) && err.contains("Fora da faixa") && err.contains("Use de 1 a 10"), "{err}");
+            let forced = e.set_cell_confirmed(0, 0, 0, "99", true);
+            assert_eq!(forced.is_ok(), style != ErrorStyle::Stop, "{style:?}");
+            assert!(e.set_cell(0, 0, 0, "5").is_ok());
+        }
+    }
+
+    #[test]
+    fn messages_survive_xlsx_roundtrip() {
+        let mut e = Engine::new().unwrap();
+        e.add_validation(0, rule(ErrorStyle::Warning)).unwrap();
+        let path = std::env::temp_dir().join("abacus_dv_messages.xlsx");
+        e.save(&path).unwrap();
+        let back = Engine::open(&path).unwrap();
+        std::fs::remove_file(&path).ok();
+        let rules = back.validations(0);
+        assert_eq!(rules.len(), 1);
+        let r = &rules[0];
+        assert_eq!(
+            (
+                r.error_style,
+                r.error_title.as_str(),
+                r.message.as_str(),
+                r.input_title.as_str(),
+                r.input_message.as_str()
+            ),
+            (ErrorStyle::Warning, "Fora da faixa", "Use de 1 a 10", "Nota", "Digite de 1 a 10")
+        );
+    }
 }

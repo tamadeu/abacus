@@ -456,6 +456,44 @@ function onChartHandle(chart: ChartInfo, px: number, py: number): boolean {
   return box !== null && px >= box.left + box.width - CHART_HANDLE - 3 && py >= box.top + box.height - CHART_HANDLE - 3;
 }
 
+/** A mensagem de entrada da regra de validação da célula ativa, se houver e a célula estiver na tela. */
+function inputPrompt(): { title: string; text: string } | null {
+  if (editMode !== null || !singleSelection()) return null;
+  const { anchor } = pos;
+  if (!colOnScreen(anchor.col) || !rowOnScreen(anchor.row)) return null;
+  for (const rule of validations) {
+    if (!rule.inputTitle && !rule.inputMessage) continue;
+    const area = parseRange(rule.range);
+    if (
+      area &&
+      anchor.col >= area.col &&
+      anchor.col < area.col + area.cols &&
+      anchor.row >= area.row &&
+      anchor.row < area.row + area.rows
+    ) {
+      return { title: rule.inputTitle, text: rule.inputMessage };
+    }
+  }
+  return null;
+}
+
+/** Quebra o texto em linhas de até `width` pixels, com a fonte atual do canvas. */
+function wrapText(text: string, width: number): string[] {
+  const lines: string[] = [];
+  let line = "";
+  for (const word of text.split(/\s+/).filter(Boolean)) {
+    const next = line ? `${line} ${word}` : word;
+    if (line && ctx.measureText(next).width > width) {
+      lines.push(line);
+      line = word;
+    } else {
+      line = next;
+    }
+  }
+  if (line) lines.push(line);
+  return lines;
+}
+
 /** A seta da lista suspensa, se a célula ativa tem uma regra de lista e está na tela. */
 function listArrow(): { left: number; top: number; size: number } | null {
   if (editMode !== null || !singleSelection()) return null;
@@ -722,6 +760,36 @@ function draw() {
     ctx.strokeStyle = COLORS.accent;
     ctx.lineWidth = 2;
     ctx.strokeRect(selLeft + 0.5, selTop + 0.5, selWidth, selHeight);
+  }
+
+  // Mensagem de entrada da validação, ao lado da célula ativa
+  const prompt = inputPrompt();
+  if (prompt) {
+    ctx.font = "12px Inter, sans-serif";
+    const lines = wrapText(prompt.text, 220);
+    const heading = prompt.title ? [prompt.title] : [];
+    const height = (lines.length + heading.length) * 16 + 10;
+    const box = rectOf(blockOf(pos.anchor));
+    const left = Math.min(box.left, width - 236);
+    const top = Math.min(box.top + box.height + 4, Math.max(0, viewH() - height - 4));
+    ctx.fillStyle = "#fffbe6";
+    ctx.fillRect(left, top, 232, height);
+    ctx.strokeStyle = "#bfa530";
+    ctx.lineWidth = 1;
+    ctx.strokeRect(left + 0.5, top + 0.5, 231, height - 1);
+    ctx.fillStyle = "#1f2933";
+    ctx.textBaseline = "top";
+    let y = top + 5;
+    for (const line of heading) {
+      ctx.font = "bold 12px Inter, sans-serif";
+      ctx.fillText(line, left + 6, y);
+      y += 16;
+    }
+    ctx.font = "12px Inter, sans-serif";
+    for (const line of lines) {
+      ctx.fillText(line, left + 6, y);
+      y += 16;
+    }
   }
 
   // Seta da lista suspensa na célula ativa
@@ -1328,6 +1396,27 @@ async function write(): Promise<boolean> {
     return true;
   } catch (error) {
     const text = String(error);
+    const soft = /^Validação \((aviso|informação)\): /.exec(text);
+    if (soft) {
+      // Aviso e informação deixam continuar, se a pessoa confirmar.
+      const proceed = await engine.confirm(text.slice(soft[0].length), "Continuar");
+      if (!proceed) {
+        statusEl.textContent = "Valor não gravado";
+        return false;
+      }
+      try {
+        await engine.setCell(sheet, anchor.col, anchor.row, fx.value, true);
+        dirty = false;
+        stopEdit();
+        copiedMark = null;
+        statusEl.textContent = "Pronto";
+        markModified();
+        return true;
+      } catch (again) {
+        statusEl.textContent = `Erro ao gravar a célula: ${again}`;
+        return false;
+      }
+    }
     if (text.startsWith("Validação: ")) {
       statusEl.textContent = text;
       await engine.alert(text.slice("Validação: ".length));
