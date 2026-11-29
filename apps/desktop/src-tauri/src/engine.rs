@@ -372,6 +372,8 @@ pub struct Engine {
     /// O que o motor não guarda (tabelas dinâmicas, gráficos, validações) em cada ponto do desfazer.
     pub(crate) snaps: std::collections::BTreeMap<usize, Snapshot>,
     /// Configuração de página de cada planilha; o motor não a conhece.
+    /// Proteção das planilhas; o motor não a conhece.
+    pub(crate) protections: crate::protection::Protections,
     pub(crate) page_setups: std::collections::BTreeMap<u32, crate::print::PageSetup>,
 }
 
@@ -403,6 +405,7 @@ impl Engine {
             pivots: Vec::new(),
             snaps: Default::default(),
             page_setups: Default::default(),
+            protections: Default::default(),
         })
     }
 
@@ -420,11 +423,13 @@ impl Engine {
             pivots: Vec::new(),
             snaps: Default::default(),
             page_setups: Default::default(),
+            protections: Default::default(),
         };
         if let Ok(bytes) = fs::read(path) {
             engine.charts = charts::read_from(&bytes, &engine.sheet_names());
             engine.validations = crate::validation::read_from(&bytes, &engine.sheet_names());
             engine.page_setups = crate::print::read_from(&bytes, &engine.sheet_names());
+            engine.protections = crate::protection::read_from(&bytes, &engine.sheet_names());
             engine.pivots = crate::pivot_sheet::read_from(&bytes);
             engine.note_opened_state();
         }
@@ -475,6 +480,7 @@ impl Engine {
             self.charts.iter().map(|chart| (chart.clone(), self.data_of(chart))).collect();
         let buffer = crate::validation::write_into(buffer, &self.sheet_names(), &self.validations)?;
         let buffer = crate::print::write_into(buffer, &self.sheet_names(), &self.page_setups)?;
+        let buffer = crate::protection::write_into(buffer, &self.sheet_names(), &self.protections)?;
         let buffer = crate::pivot_sheet::write_into(buffer, &self.pivots)?;
         let buffer = charts::write_into(buffer, &self.sheet_names(), &with_data)?;
         let buffer = self.write_native_pivots(buffer)?;
@@ -509,6 +515,7 @@ impl Engine {
 
     /// Muda o nome de uma planilha.
     pub fn rename_sheet(&mut self, sheet: u32, name: &str) -> Result<(), String> {
+        self.ensure_sheet_open(sheet)?;
         let name = name.trim();
         if name.is_empty() {
             return Err("o nome da planilha não pode ficar vazio".into());
@@ -518,6 +525,7 @@ impl Engine {
 
     /// Exclui uma planilha. A pasta precisa ficar com pelo menos uma visível.
     pub fn delete_sheet(&mut self, sheet: u32) -> Result<(), String> {
+        self.ensure_sheet_open(sheet)?;
         let visible = self.sheets();
         if visible.len() == 1 && visible[0].index == sheet {
             return Err("a pasta de trabalho precisa ter pelo menos uma planilha".into());
@@ -527,6 +535,7 @@ impl Engine {
         self.model.delete_sheet(sheet)?;
         // Os gráficos da planilha somem com ela; os das seguintes sobem um índice.
         self.drop_validations_of(sheet);
+        self.drop_protection_of(sheet);
         self.drop_pivots_of(sheet);
         self.charts.retain(|chart| chart.sheet != sheet);
         for chart in &mut self.charts {
@@ -660,6 +669,7 @@ impl Engine {
 
     /// Define a largura de uma coluna, em pixels.
     pub fn set_col_width(&mut self, sheet: u32, col: u32, width: f64) -> Result<(), String> {
+        self.ensure_sheet_open(sheet)?;
         let (_, col) = to_ironcalc(col, 0)?;
         self.model.set_columns_width(sheet, col, col, check_size(width)?)
     }
@@ -672,6 +682,7 @@ impl Engine {
 
     /// Define a altura de uma linha, em pixels.
     pub fn set_row_height(&mut self, sheet: u32, row: u32, height: f64) -> Result<(), String> {
+        self.ensure_sheet_open(sheet)?;
         let (row, _) = to_ironcalc(0, row)?;
         self.model.set_rows_height(sheet, row, row, check_size(height)?)
     }
@@ -691,6 +702,7 @@ impl Engine {
         input: &str,
         confirmed: bool,
     ) -> Result<(), String> {
+        self.ensure_unlocked(sheet, Range { col, row, cols: 1, rows: 1 })?;
         self.check_input(sheet, col, row, input, confirmed)?;
         let (r, c) = to_ironcalc(col, row)?;
         let input = if input.trim().is_empty() { "" } else { input };
@@ -830,6 +842,7 @@ impl Engine {
 
     /// Congela as primeiras `cols` colunas e `rows` linhas; zero descongela.
     pub fn set_frozen(&mut self, sheet: u32, cols: u32, rows: u32) -> Result<(), String> {
+        self.ensure_sheet_open(sheet)?;
         let depth = self.model.undo_depth();
         let result = self
             .model
@@ -842,6 +855,7 @@ impl Engine {
     /// Oculta ou reexibe `count` linhas ou colunas a partir de `first`, como
     /// um único passo de desfazer.
     pub fn set_hidden(&mut self, sheet: u32, axis: Axis, first: u32, count: u32, hidden: bool) -> Result<(), String> {
+        self.ensure_sheet_open(sheet)?;
         let (limit, name) = match axis {
             Axis::Rows => (MAX_ROWS, "linhas"),
             Axis::Cols => (MAX_COLS, "colunas"),
@@ -924,6 +938,7 @@ impl Engine {
     /// `false` se o conteúdo digitado não contém o texto (o texto pode estar
     /// só no valor mostrado, como no resultado de uma fórmula).
     pub fn replace(&mut self, sheet: u32, col: u32, row: u32, query: &str, replacement: &str) -> Result<bool, String> {
+        self.ensure_unlocked(sheet, Range { col, row, cols: 1, rows: 1 })?;
         let (ic_row, ic_col) = to_ironcalc(col, row)?;
         let input = self.model.get_cell_content(sheet, ic_row, ic_col)?;
         match replace_ignoring_case(&input, query, replacement) {
@@ -935,6 +950,7 @@ impl Engine {
     /// Troca o texto em todas as células da planilha, como um único passo de
     /// desfazer. Devolve quantas células mudaram.
     pub fn replace_all(&mut self, sheet: u32, query: &str, replacement: &str) -> Result<u32, String> {
+        self.ensure_sheet_open(sheet)?;
         let depth = self.model.undo_depth();
         let mut changed = 0;
         let mut result = Ok(());
@@ -1012,6 +1028,7 @@ impl Engine {
     /// coluna de números), ela fica no lugar. Com várias células selecionadas,
     /// classifica exatamente a seleção.
     pub fn sort(&mut self, sheet: u32, selection: Range, key_col: u32, descending: bool) -> Result<Range, String> {
+        self.ensure_sheet_open(sheet)?;
         let mut range = selection;
         if selection.cols == 1 && selection.rows == 1 {
             range = self.data_region(sheet, selection.col, selection.row)?;
@@ -1107,6 +1124,7 @@ impl Engine {
     /// demais ficam como estão, para o filtro de outra coluna continuar
     /// valendo. Devolve quantas linhas do intervalo ficaram ocultas.
     pub fn apply_filter(&mut self, sheet: u32, range: Range, col: u32, allowed: &[String]) -> Result<u32, String> {
+        self.ensure_sheet_open(sheet)?;
         let area = small_area(sheet, range)?;
         let column = to_i32(col)? + 1;
         let mut rows = Vec::new();
@@ -1178,16 +1196,19 @@ impl Engine {
     /// Mescla o intervalo numa célula só, centralizada, como o "Mesclar e
     /// centralizar" do Excel. Falha se mais de uma célula tiver conteúdo.
     pub fn merge(&mut self, sheet: u32, range: Range) -> Result<(), String> {
+        self.ensure_unlocked(sheet, range)?;
         self.model.merge_cells_center(&small_area(sheet, range)?)
     }
 
     /// Desfaz as áreas mescladas que tocam o intervalo.
     pub fn unmerge(&mut self, sheet: u32, range: Range) -> Result<(), String> {
+        self.ensure_unlocked(sheet, range)?;
         self.model.unmerge_cells(&area(sheet, range)?)
     }
 
     /// Desenha (ou remove) bordas finas e pretas no intervalo.
     pub fn set_border(&mut self, sheet: u32, range: Range, kind: BorderKind) -> Result<(), String> {
+        self.ensure_unlocked(sheet, range)?;
         let kind = match kind {
             BorderKind::All => "All",
             BorderKind::Outer => "Outer",
@@ -1210,6 +1231,7 @@ impl Engine {
     /// Insere ou exclui `count` linhas ou colunas a partir de `index` (a
     /// partir de zero). As fórmulas que apontam para depois acompanham.
     pub fn change_structure(&mut self, sheet: u32, change: Structure, index: u32, count: u32) -> Result<(), String> {
+        self.ensure_sheet_open(sheet)?;
         let index = to_i32(index)?.saturating_add(1);
         let count = to_i32(count)?;
         if count < 1 {
@@ -1236,11 +1258,13 @@ impl Engine {
 
     /// Altera uma propriedade de estilo em todas as células do retângulo.
     pub fn format(&mut self, sheet: u32, range: Range, property: StyleProperty, value: &str) -> Result<(), String> {
+        self.ensure_unlocked(sheet, range)?;
         self.model.update_range_style(&area(sheet, range)?, property.path(), value)
     }
 
     /// Apaga o conteúdo das células do retângulo, mantendo o estilo.
     pub fn clear(&mut self, sheet: u32, range: Range) -> Result<(), String> {
+        self.ensure_unlocked(sheet, range)?;
         // Uma linha ou coluna inteira tem milhões de células, quase todas
         // vazias: só a parte com dados precisa ser percorrida.
         let mut area = area(sheet, range)?;
@@ -1261,6 +1285,17 @@ impl Engine {
     /// zero), como ao arrastar a alça da seleção: continua sequências e
     /// ajusta as referências das fórmulas.
     pub fn fill(&mut self, sheet: u32, range: Range, axis: FillAxis, to: u32) -> Result<(), String> {
+        let reach = match axis {
+            FillAxis::Rows => {
+                let (first, last) = (range.row.min(to), (range.row + range.rows - 1).max(to));
+                Range { row: first, rows: last - first + 1, ..range }
+            }
+            FillAxis::Cols => {
+                let (first, last) = (range.col.min(to), (range.col + range.cols - 1).max(to));
+                Range { col: first, cols: last - first + 1, ..range }
+            }
+        };
+        self.ensure_unlocked(sheet, reach)?;
         let source = area(sheet, range)?;
         let to = to_i32(to)?.saturating_add(1);
         match axis {
@@ -1306,6 +1341,11 @@ impl Engine {
         text: &str,
         html: Option<&str>,
     ) -> Result<Option<Range>, String> {
+        {
+            let lines: Vec<&str> = text.lines().collect();
+            let width = lines.iter().map(|line| line.split('\t').count()).max().unwrap_or(1);
+            self.ensure_unlocked(sheet, Range { col, row, cols: width as u32, rows: lines.len().max(1) as u32 })?;
+        }
         let (row, col) = to_ironcalc(col, row)?;
         self.select(sheet, row, col, row, col)?;
         match &self.copied {
@@ -1468,6 +1508,7 @@ impl Engine {
 
     /// Aplica de uma vez o estilo de uma célula ao intervalo (o pincel de formatação).
     pub fn paint(&mut self, sheet: u32, range: Range, style: &PaintStyle) -> Result<(), String> {
+        self.ensure_unlocked(sheet, range)?;
         let area = area(sheet, range)?;
         let depth = self.model.undo_depth();
         let mut set = |path: &str, value: &str| self.model.update_range_style(&area, path, value);
@@ -1495,6 +1536,7 @@ impl Engine {
     /// (negrito, cores) e as linhas de dados alternam fundo, num passo só do
     /// desfazer. Substitui o fundo e o negrito do que já havia ali.
     pub fn format_as_table(&mut self, sheet: u32, range: Range, style: &TableStyle) -> Result<(), String> {
+        self.ensure_unlocked(sheet, range)?;
         if range.rows < 2 || range.cols < 1 {
             return Err("selecione pelo menos o cabeçalho e uma linha de dados".into());
         }

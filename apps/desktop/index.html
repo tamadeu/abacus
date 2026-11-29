@@ -75,6 +75,8 @@
         <symbol id="i-table" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="1"/><path d="M3 9h18M3 14.500h18M9 9v11M15 9v11"/><rect x="3.500" y="4.500" width="17" height="4" fill="currentColor" stroke="none"/></symbol>
         <symbol id="i-print" viewBox="0 0 24 24"><path d="M7 9V3h10v6"/><rect x="4" y="9" width="16" height="8" rx="1"/><path d="M7 14h10v7H7z"/></symbol>
         <symbol id="i-tag" viewBox="0 0 24 24"><path d="M3 12V4h8l10 10-8 8L3 12z"/><circle cx="7.5" cy="8.5" r="1.2"/></symbol>
+        <symbol id="i-lock" viewBox="0 0 24 24"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 018 0v4"/></symbol>
+        <symbol id="i-unlock" viewBox="0 0 24 24"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 017.5-2"/></symbol>
         <symbol id="i-hide" viewBox="0 0 24 24"><path d="M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/><path d="M4 4l16 16"/></symbol>
         <symbol id="i-show" viewBox="0 0 24 24"><path d="M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></symbol>
       </defs>
@@ -85,6 +87,7 @@
       <button type="button" role="tab" id="tab-formulas" data-tab="formulas" aria-controls="panel-formulas" aria-selected="false" tabindex="-1">Fórmulas</button>
       <button type="button" role="tab" id="tab-layout" data-tab="layout" aria-controls="panel-layout" aria-selected="false" tabindex="-1">Layout da Página</button>
       <button type="button" role="tab" id="tab-data" data-tab="data" aria-controls="panel-data" aria-selected="false" tabindex="-1">Dados</button>
+      <button type="button" role="tab" id="tab-review" data-tab="review" aria-controls="panel-review" aria-selected="false" tabindex="-1">Revisão</button>
       <button type="button" role="tab" id="tab-view" data-tab="view" aria-controls="panel-view" aria-selected="false" tabindex="-1">Exibir</button>
     </div>
 
@@ -334,6 +337,16 @@
       </div>
     </div>
 
+    <div class="toolbar" id="panel-review" role="tabpanel" aria-labelledby="tab-review" hidden>
+      <div class="group">
+        <div class="group-body">
+          <button type="button" class="big" id="protect-sheet" title="Impede a edição das células bloqueadas"><svg class="ic"><use href="#i-lock"/></svg><span id="protect-label">Proteger planilha</span></button>
+          <button type="button" class="big" id="unlock-cells" title="Deixa a seleção editável quando a planilha estiver protegida"><svg class="ic"><use href="#i-unlock"/></svg>Desbloquear seleção</button>
+          <button type="button" class="big" id="lock-cells" title="Volta a bloquear a seleção"><svg class="ic"><use href="#i-lock"/></svg>Bloquear seleção</button>
+        </div>
+        <div class="group-label">Proteção</div>
+      </div>
+    </div>
     <div class="toolbar" id="panel-view" role="tabpanel" aria-labelledby="tab-view" hidden>
       <div class="group">
         <div class="group-body">

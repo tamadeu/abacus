@@ -453,6 +453,13 @@ export interface DefinedName {
   target: { sheet: number; range: Range } | null;
 }
 
+/** Proteção de uma planilha. */
+export interface Protection {
+  protected: boolean;
+  /** Células desbloqueadas: o que a proteção deixa editar. */
+  unlocked: Range[];
+}
+
 export interface Engine {
   /** Aviso fixo para mostrar no cabeçalho, se houver. */
   readonly notice: string | null;
@@ -501,6 +508,11 @@ export interface Engine {
   /** Define um nome para um intervalo. */
   defineNameForRange(name: string, sheet: number, range: Range): Promise<void>;
   deleteName(name: string, scope: number | null): Promise<void>;
+  /** A proteção da planilha. */
+  protection(sheet: number): Promise<Protection>;
+  setProtected(sheet: number, protected_: boolean): Promise<void>;
+  /** Desbloqueia (ou volta a bloquear) as células do intervalo. */
+  setUnlocked(sheet: number, range: Range, unlocked: boolean): Promise<void>;
   /** A configuração de página da planilha. */
   pageSetup(sheet: number): Promise<PageSetup>;
   /** Define a configuração de página da planilha. */
@@ -724,6 +736,18 @@ class TauriEngine implements Engine {
 
   deleteName(name: string, scope: number | null): Promise<void> {
     return invoke("delete_name", { name, scope });
+  }
+
+  protection(sheet: number): Promise<Protection> {
+    return invoke("get_protection", { sheet });
+  }
+
+  setProtected(sheet: number, protected_: boolean): Promise<void> {
+    return invoke("set_protected", { sheet, protected: protected_ });
+  }
+
+  setUnlocked(sheet: number, range: Range, unlocked: boolean): Promise<void> {
+    return invoke("set_unlocked", { sheet, range, unlocked });
   }
 
   pageSetup(sheet: number): Promise<PageSetup> {
@@ -1024,6 +1048,18 @@ class PreviewEngine implements Engine {
   async paintCells(): Promise<void> {}
 
   async formatAsTable(): Promise<void> {}
+
+  private lock: Protection = { protected: false, unlocked: [] };
+
+  async protection(): Promise<Protection> {
+    return { ...this.lock };
+  }
+
+  async setProtected(_sheet: number, protected_: boolean): Promise<void> {
+    this.lock = { ...this.lock, protected: protected_ };
+  }
+
+  async setUnlocked(): Promise<void> {}
 
   private defined: DefinedName[] = [];
 

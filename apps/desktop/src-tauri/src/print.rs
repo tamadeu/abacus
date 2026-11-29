@@ -89,7 +89,7 @@ impl Margins {
 // Arquivo .xlsx
 // ---------------------------------------------------------------------------
 
-fn col_name(col: u32) -> String {
+pub(crate) fn col_name(col: u32) -> String {
     let mut n = col + 1;
     let mut name = String::new();
     while n > 0 {

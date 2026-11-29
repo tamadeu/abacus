@@ -3,6 +3,7 @@ import {
   DEFAULT_PAGE_SETUP,
   type DefinedName,
   type PageSetup,
+  type Protection,
   type BorderKind,
   type CellView,
   type ChartInfo,
@@ -136,6 +137,7 @@ let pos = newPosition();
 let cells = new Map<string, CellView>();
 /** Áreas mescladas da tela. */
 let merges: Range[] = [];
+let protection: Protection = { protected: false, unlocked: [] };
 let pageSetup: PageSetup = { ...DEFAULT_PAGE_SETUP };
 /** Células que ficam escondidas dentro de uma área mesclada, por "coluna,linha". */
 let covered = new Set<string>();
@@ -1266,6 +1268,8 @@ async function refresh() {
     cells = new Map(view.cells.map((cell) => [key(cell.col, cell.row), cell]));
     merges = view.merges;
     pageSetup = await engine.pageSetup(sheet);
+    protection = await engine.protection(sheet);
+    syncProtectLabel();
     covered = new Set();
     for (const merge of merges) {
       for (let col = merge.col; col < merge.col + merge.cols; col++) {
@@ -1417,6 +1421,11 @@ async function write(): Promise<boolean> {
         return false;
       }
     }
+    if (text.startsWith(PROTECTED_PREFIX)) {
+      statusEl.textContent = text;
+      await engine.alert(text.slice(PROTECTED_PREFIX.length));
+      return false;
+    }
     if (text.startsWith("Validação: ")) {
       statusEl.textContent = text;
       await engine.alert(text.slice("Validação: ".length));
@@ -1556,6 +1565,7 @@ async function change(label: string, action: () => Promise<void>) {
     markModified();
   } catch (error) {
     statusEl.textContent = `Erro ao ${label}: ${error}`;
+    await alertProtected(error);
   }
   canvas.focus();
   await refresh();
@@ -3587,3 +3597,42 @@ $("#names-define").addEventListener("click", () => {
 document.addEventListener("click", (event) => {
   if (!namesMenu.contains(event.target as Node)) namesMenu.hidden = true;
 });
+
+// Aba Revisão: proteção de planilha.
+const PROTECTED_PREFIX = "Planilha protegida: ";
+
+/** Avisa, numa janela, que a planilha protegida recusou a ação. */
+async function alertProtected(error: unknown) {
+  const text = String(error);
+  const at = text.indexOf(PROTECTED_PREFIX);
+  if (at >= 0) await engine.alert(text.slice(at + PROTECTED_PREFIX.length));
+}
+
+function syncProtectLabel() {
+  $("#protect-label").textContent = protection.protected ? "Desproteger planilha" : "Proteger planilha";
+}
+
+$("#protect-sheet").addEventListener("click", async () => {
+  if (!(await write())) return;
+  try {
+    await engine.setProtected(sheet, !protection.protected);
+    markModified();
+    statusEl.textContent = protection.protected ? "Planilha desprotegida" : "Planilha protegida";
+  } catch (error) {
+    statusEl.textContent = `Erro ao mudar a proteção: ${error}`;
+  }
+  await refresh();
+});
+for (const [id, unlocked] of [["#unlock-cells", true], ["#lock-cells", false]] as const) {
+  $(id).addEventListener("click", async () => {
+    try {
+      await engine.setUnlocked(sheet, selectedRange(), unlocked);
+      markModified();
+      statusEl.textContent = unlocked ? "Células desbloqueadas" : "Células bloqueadas";
+    } catch (error) {
+      statusEl.textContent = `Erro: ${error}`;
+      await alertProtected(error);
+    }
+    await refresh();
+  });
+}

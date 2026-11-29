@@ -13,6 +13,7 @@ mod pivot;
 mod pivot_sheet;
 mod pivot_xlsx;
 mod print;
+mod protection;
 mod validation;
 
 use std::path::PathBuf;
@@ -340,6 +341,27 @@ fn export_csv(state: State<'_, AppState>, sheet: u32, path: String) -> Result<()
     state.with(|engine| engine.save_csv(sheet, &path))
 }
 
+/// A proteção de uma planilha.
+#[tauri::command]
+fn get_protection(state: State<'_, AppState>, sheet: u32) -> Result<protection::ProtectionView, String> {
+    state.with(|engine| Ok(engine.protection(sheet)))
+}
+
+/// Protege ou desprotege uma planilha.
+#[tauri::command]
+fn set_protected(state: State<'_, AppState>, sheet: u32, protected: bool) -> Result<(), String> {
+    state.with(|engine| {
+        engine.set_sheet_protected(sheet, protected);
+        Ok(())
+    })
+}
+
+/// Bloqueia ou desbloqueia as células de um intervalo.
+#[tauri::command]
+fn set_unlocked(state: State<'_, AppState>, sheet: u32, range: Range, unlocked: bool) -> Result<(), String> {
+    state.with(|engine| engine.set_range_unlocked(sheet, range, unlocked))
+}
+
 /// Os nomes definidos da pasta.
 #[tauri::command]
 fn list_names(state: State<'_, AppState>) -> Result<Vec<names::DefinedName>, String> {
@@ -641,6 +663,9 @@ pub fn run() {
             startup_file,
             save_file,
             export_csv,
+            get_protection,
+            set_protected,
+            set_unlocked,
             list_names,
             define_name,
             define_name_for_range,
