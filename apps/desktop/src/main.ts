@@ -25,6 +25,7 @@ import { setupConditionalPanel } from "./conditional";
 import { FUNCTION_HELP, argIndex, callAt } from "./function-help";
 import { FUNCTION_CATEGORIES } from "./function-library";
 import { setupPivotPanel } from "./pivot";
+import { setupSlicers } from "./slicer";
 import { setupValidationPanel } from "./validation";
 import FUNCTIONS from "./functions.json";
 import { withDecimals } from "./number-format";
@@ -1294,7 +1295,9 @@ async function refresh() {
     rowY = edges(rowHeights, HEADER_HEIGHT);
     charts = await engine.charts(sheet);
     validations = await engine.validations(sheet);
-    pivotPanel.setKnown(await engine.pivots(sheet));
+    const pivotList = await engine.pivots(sheet);
+    pivotPanel.setKnown(pivotList);
+    void slicerPanels.render(pivotList);
     pivotMarks = await engine.pivotMarks(sheet);
     if (!charts.some((chart) => chart.id === selectedChart)) selectedChart = null;
     cells = new Map(view.cells.map((cell) => [key(cell.col, cell.row), cell]));
@@ -3444,6 +3447,21 @@ const pivotPanel = setupPivotPanel({
     return index;
   },
   changed: async () => {
+    markModified();
+    await refresh();
+  },
+  status: (text) => {
+    statusEl.textContent = text;
+  },
+});
+
+// Painéis de segmentação de dados, flutuando sobre a grade.
+const slicerPanels = setupSlicers({
+  engine,
+  host: wrap,
+  changed: async (pivot) => {
+    if (!(await write())) return;
+    await engine.updatePivot(pivot);
     markModified();
     await refresh();
   },

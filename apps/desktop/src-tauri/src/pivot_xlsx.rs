@@ -43,6 +43,10 @@ pub fn supported(e: &Export) -> bool {
     if p.values.is_empty() && p.rows.is_empty() && p.cols.is_empty() {
         return false;
     }
+    // Segmentações com itens escondidos e grupos recolhidos só existem no Abacus.
+    if p.slicers.iter().any(|s| !s.hidden.is_empty()) || !p.collapsed_rows.is_empty() || !p.collapsed_cols.is_empty() {
+        return false;
+    }
     if p.rows.iter().chain(&p.cols).any(|f| f.group != Group::None || f.top.is_some()) {
         return false;
     }

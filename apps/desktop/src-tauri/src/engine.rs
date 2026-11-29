@@ -3271,6 +3271,7 @@ mod tests {
             grand_cols: true,
             subtotals: true,
             repeat_labels: false,
+            slicers: Vec::new(),
             collapsed_rows: Vec::new(),
             collapsed_cols: Vec::new(),
             width: 0,
@@ -3470,6 +3471,8 @@ mod tests {
         let mut p = pv(&["Região"], &["Produto"]);
         p.values[0].format = "0.00".into();
         p.filters = vec![crate::pivot::Filter { field: "Produto".into(), hidden: vec!["B".into()] }];
+        p.slicers = vec![crate::pivot::Filter { field: "Região".into(), hidden: vec!["Sul".into()] }];
+        p.collapsed_rows = vec![vec!["Norte".into()]];
         e.add_pivot(p).unwrap();
         let path = temp_xlsx("dinamica");
         e.save(&path).unwrap();

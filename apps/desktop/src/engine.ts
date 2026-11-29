@@ -163,6 +163,8 @@ export interface Pivot {
   rows: PivotField[];
   cols: PivotField[];
   /** Grupos recolhidos, de fora para dentro. */
+  /** Segmentações de dados: o campo e os itens escondidos. */
+  slicers?: { field: string; hidden: string[] }[];
   collapsedRows?: string[][];
   collapsedCols?: string[][];
   values: PivotValue[];

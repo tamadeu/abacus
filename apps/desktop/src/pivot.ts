@@ -211,6 +211,18 @@ export function setupPivotPanel(deps: Deps) {
     commit();
   }
 
+  /** Cria uma segmentação de dados para o campo, ao lado da tabela. */
+  function addSlicer(name: string) {
+    if (!pivot) return;
+    const slicers = pivot.slicers ?? [];
+    if (slicers.some((s) => s.field === name)) {
+      deps.status(`Já existe uma segmentação de “${name}”`);
+      return;
+    }
+    pivot.slicers = [...slicers, { field: name, hidden: [] }];
+    commit(true);
+  }
+
   function remove(area: Area, index: number) {
     if (!pivot) return;
     (list(area) as unknown[]).splice(index, 1);
@@ -473,6 +485,13 @@ export function setupPivotPanel(deps: Deps) {
           return item;
         }),
     );
+    const slicer = el("li", "", "Criar segmentação");
+    slicer.addEventListener("pointerdown", (event) => {
+      event.preventDefault();
+      menu.hidden = true;
+      addSlicer(name);
+    });
+    menu.append(slicer);
     menu.hidden = false;
     menu.style.left = `${Math.max(0, Math.min(at.left, window.innerWidth - menu.offsetWidth - 8))}px`;
     menu.style.top = `${Math.min(at.bottom + 2, window.innerHeight - menu.offsetHeight - 8)}px`;
@@ -685,6 +704,7 @@ export function setupPivotPanel(deps: Deps) {
             ...pivot,
             width: same.width,
             height: same.height,
+            slicers: same.slicers,
             collapsedRows: same.collapsedRows,
             collapsedCols: same.collapsedCols,
           };

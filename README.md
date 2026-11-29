@@ -51,6 +51,14 @@ Projeto no início. O que já funciona:
   números em faixas; ordem por nome ou por valor, "só os primeiros N"; filtros
   por item; formato e título de cada valor. A tabela se refaz sozinha quando
   os dados de origem mudam (ou em "Atualizar tabelas", na aba Dados).
+  Acompanha linhas e colunas inseridas ou excluídas na origem e na planilha.
+  Clique duplo num valor abre os registros de origem dele numa planilha nova
+  ("Detalhes N"). Os grupos de linhas e colunas têm um sinal de mais ou menos
+  para recolher e expandir, e a aba Dados tem "Expandir grupos" e "Recolher
+  grupos". Segmentação de dados: "Criar segmentação" no menu de um campo abre
+  um painel flutuante e arrastável com um botão por item (clique mostra só
+  esse item, Ctrl ou Shift soma ou tira itens, e o ⨯ limpa), que filtra a
+  tabela por qualquer campo da origem.
 - Barra de status com média, contagem e soma da seleção.
 - A coluna alarga sozinha quando o número digitado não cabe.
 - Atalhos de navegação: Ctrl+setas, Ctrl+Home, Ctrl+End, Home, PageUp e
@@ -136,9 +144,10 @@ Limitações conhecidas:
   LibreOffice ignora campos calculados. Não testado no Excel de verdade. Cada
   criação ou alteração é um passo só no desfazer, e desfazer ou refazer
   devolve também a definição da tabela. Não
-  acompanham linhas e colunas inseridas e não podem ficar sobre os dados de
-  origem nem sobre outra tabela. Ainda não há segmentação de dados, expandir e
-  recolher grupos, nem detalhar uma célula.
+  podem ficar sobre os dados de origem nem sobre outra tabela. Segmentações com
+  itens escondidos e grupos recolhidos só existem no Abacus: a tabela vai ao
+  `.xlsx` apenas como valores (e volta inteira no Abacus). O detalhe de uma
+  célula tem no máximo 50 mil registros e escreve as datas como números.
 - Gráficos: acompanham linhas e colunas inseridas ou excluídas (um gráfico
   cujos dados foram todos excluídos some); criar, alterar e apagar um gráfico entram no
   desfazer. Com a célula ativa numa tabela dinâmica, inserir um gráfico cria um

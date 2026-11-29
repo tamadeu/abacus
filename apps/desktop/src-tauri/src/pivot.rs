@@ -171,6 +171,9 @@ pub struct Pivot {
     /// Repete o nome do grupo em todas as linhas.
     #[serde(default)]
     pub repeat_labels: bool,
+    /// Segmentações de dados: filtros por qualquer campo da origem, mostrados em painéis ao lado da tabela.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub slicers: Vec<Filter>,
     /// Grupos recolhidos nas linhas e nas colunas: a chave de cada grupo, do campo de fora para dentro.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub collapsed_rows: Vec<Vec<String>>,
@@ -999,7 +1002,7 @@ type ActiveFilter = (usize, Field, HashSet<String>);
 /// Os filtros que valem para os registros: os da área de filtros.
 fn active_filters(pivot: &Pivot, source: &Source) -> Result<Vec<ActiveFilter>, String> {
     let mut filters = Vec::new();
-    for filter in &pivot.filters {
+    for filter in pivot.filters.iter().chain(&pivot.slicers) {
         let field = filter_field(pivot, filter);
         let i = source
             .headers
@@ -1130,6 +1133,7 @@ mod tests {
             grand_cols: true,
             subtotals: true,
             repeat_labels: false,
+            slicers: Vec::new(),
             collapsed_rows: Vec::new(),
             collapsed_cols: Vec::new(),
             width: 0,
@@ -1224,6 +1228,25 @@ mod tests {
         assert_eq!(grid.cells[0][1], t("A"));
         let norte = grid.cells.iter().find(|r| r[0] == t("Norte")).unwrap();
         assert_eq!(norte[1], Out::Num(70.0));
+    }
+
+    #[test]
+    fn slicers_filter_by_any_field_without_changing_the_filter_area() {
+        let mut p = pivot();
+        p.rows = vec![field("Região")];
+        p.slicers = vec![Filter { field: "Produto".into(), hidden: vec!["B".into()] }];
+        let grid = compute(&p, &data()).unwrap();
+        // Só o produto A: Norte 30 + 40, Sul 10.
+        assert_eq!(grid.cells[1], vec![t("Norte"), Out::Num(70.0)]);
+        assert_eq!(grid.cells[2], vec![t("Sul"), Out::Num(10.0)]);
+        assert_eq!(grid.page_rows, 0);
+        // Os registros do detalhe também respeitam a segmentação.
+        let rows = detail(&p, &data(), &["Norte".to_string()], &[]).unwrap();
+        assert_eq!(rows, vec![2, 3]);
+        p.slicers[0].hidden.clear();
+        assert_eq!(compute(&p, &data()).unwrap().cells[1][1], Out::Num(120.0));
+        p.slicers = vec![Filter { field: "Nada".into(), hidden: vec![] }];
+        assert!(compute(&p, &data()).is_err());
     }
 
     #[test]
