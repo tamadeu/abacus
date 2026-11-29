@@ -3,7 +3,9 @@
   --muted: #5b5b6b;
   --line: #e4e4ec;
   --surface: #f6f6fa;
-  --accent: #4f46e5;
+  --accent: #217346;
+  --accent-ink: #185c37;
+  --ribbon: #f3f3f3;
   font-family: Inter, system-ui, -apple-system, "Segoe UI", sans-serif;
   font-size: 14px;
   color: var(--ink);
@@ -31,19 +33,19 @@ body {
   display: flex;
   align-items: center;
   gap: 12px;
-  padding: 10px 16px;
-  border-bottom: 1px solid var(--line);
-  background: #fbfbfd;
+  padding: 6px 16px;
+  background: var(--accent);
+  color: #fff;
 }
 
 .logo {
   display: grid;
   place-items: center;
-  width: 36px;
-  height: 36px;
-  border-radius: 10px;
-  background: var(--accent);
-  color: #fff;
+  width: 30px;
+  height: 30px;
+  border-radius: 6px;
+  background: #fff;
+  color: var(--accent);
   font-size: 20px;
   font-weight: 700;
 }
@@ -56,41 +58,51 @@ body {
 .titlebar p {
   margin: 0;
   font-size: 12px;
-  color: var(--muted);
+  color: rgba(255, 255, 255, 0.8);
 }
 
-/* Abas da faixa de opções; cada aba mostra um painel de botões. */
+.titlebar .actions button {
+  border-color: rgba(255, 255, 255, 0.45);
+  border-radius: 2px;
+  background: transparent;
+  color: #fff;
+}
+
+.titlebar .actions button:hover {
+  background: rgba(255, 255, 255, 0.18);
+}
+
+/* Abas da faixa de opções, no estilo do Excel: barra verde, aba ativa cinza-clara. */
 .tabs {
   display: flex;
-  gap: 2px;
-  padding: 6px 16px 0;
-  border-bottom: 1px solid var(--line);
+  gap: 0;
+  padding: 0 12px;
+  background: var(--accent);
 }
 
 .tabs button {
-  padding: 6px 14px;
+  padding: 7px 16px;
   border: none;
-  border-bottom: 2px solid transparent;
-  border-radius: 6px 6px 0 0;
+  border-radius: 0;
   background: transparent;
-  color: var(--muted);
+  color: #fff;
   font: inherit;
   cursor: pointer;
 }
 
 .tabs button:hover {
-  color: var(--ink);
+  background: var(--accent-ink);
 }
 
 .tabs button[aria-selected="true"] {
-  border-bottom-color: var(--accent);
+  background: var(--ribbon);
   color: var(--accent);
   font-weight: 600;
 }
 
 .tabs button:focus-visible {
-  outline: 2px solid var(--accent);
-  outline-offset: -2px;
+  outline: 2px solid #fff;
+  outline-offset: -3px;
 }
 
 .toolbar {
@@ -99,7 +111,9 @@ body {
   align-items: center;
   gap: 3px;
   min-height: 40px;
-  padding: 8px 16px 0;
+  padding: 8px 16px;
+  border-bottom: 1px solid #d4d4d4;
+  background: var(--ribbon);
 }
 
 .toolbar[hidden] {
@@ -112,19 +126,27 @@ body {
   min-width: 30px;
   height: 32px;
   padding: 0 6px;
+  border-color: transparent;
+  border-radius: 2px;
+  background: transparent;
+}
+
+.toolbar button:hover {
+  border-color: #c6c6c6;
+  background: #e5e5e5;
 }
 
 .toolbar button[aria-pressed="true"] {
-  border-color: #c9c6f2;
-  background: #e7e5fb;
-  color: #3730a3;
+  border-color: #a9c9b7;
+  background: #cfe5d8;
+  color: var(--accent-ink);
 }
 
 .toolbar select {
   height: 32px;
   padding: 0 4px;
-  border: 1px solid var(--line);
-  border-radius: 8px;
+  border: 1px solid #c6c6c6;
+  border-radius: 2px;
   background: #fff;
   font: inherit;
   color: inherit;
@@ -190,7 +212,7 @@ body {
 
 .fn-arg {
   font-weight: 700;
-  color: #3730a3;
+  color: #185c37;
 }
 
 .fn-doc {
@@ -199,8 +221,8 @@ body {
 }
 
 #suggest li[aria-selected="true"] {
-  background: #e7e5fb;
-  color: #3730a3;
+  background: #e1efe6;
+  color: #185c37;
 }
 
 /* Menu que abre com o botão direito na grade. */
@@ -353,7 +375,7 @@ body {
   width: 1px;
   height: 20px;
   margin: 0 2px;
-  background: var(--line);
+  background: #c6c6c6;
 }
 
 .swatch {
@@ -362,9 +384,14 @@ body {
   gap: 4px;
   height: 32px;
   padding: 0 6px;
-  border: 1px solid var(--line);
-  border-radius: 8px;
+  border: 1px solid transparent;
+  border-radius: 2px;
   cursor: pointer;
+}
+
+.swatch:hover {
+  border-color: #c6c6c6;
+  background: #e5e5e5;
 }
 
 .swatch input {
@@ -379,15 +406,18 @@ body {
 .formula-bar {
   display: flex;
   align-items: center;
-  gap: 10px;
-  padding: 8px 16px;
+  gap: 8px;
+  padding: 4px 8px;
+  border-bottom: 1px solid #d4d4d4;
+  background: var(--ribbon);
 }
 
 #name-box {
-  min-width: 72px;
-  padding: 6px 12px;
-  border: 1px solid var(--line);
-  border-radius: 8px;
+  min-width: 96px;
+  padding: 4px 10px;
+  border: 1px solid #c6c6c6;
+  border-radius: 2px;
+  background: #fff;
   font-weight: 500;
 }
 
@@ -399,9 +429,10 @@ body {
 #fx {
   flex: 1;
   min-width: 0;
-  padding: 6px 12px;
-  border: 1px solid var(--line);
-  border-radius: 8px;
+  padding: 4px 10px;
+  border: 1px solid #c6c6c6;
+  border-radius: 2px;
+  background: #fff;
   font: inherit;
   color: inherit;
 }
@@ -482,26 +513,36 @@ footer {
   display: flex;
   align-items: center;
   gap: 8px;
-  padding: 6px 16px;
+  padding: 0 12px;
+  border-top: 1px solid #d4d4d4;
+  background: var(--ribbon);
 }
 
 #sheet-tabs {
   display: flex;
-  gap: 4px;
+  gap: 0;
   min-width: 0;
   overflow-x: auto;
 }
 
 #sheet-tabs button {
-  border-color: transparent;
+  border: 1px solid transparent;
+  border-top: none;
+  border-radius: 0;
+  background: transparent;
   white-space: nowrap;
 }
 
+#sheet-tabs button:hover {
+  background: #e5e5e5;
+}
+
 #sheet-tabs button[aria-selected="true"] {
-  background: #f1f0fd;
-  color: #3730a3;
+  border-color: #d4d4d4;
+  background: #fff;
+  color: var(--accent);
   font-weight: 600;
-  box-shadow: inset 0 -2px 0 var(--accent);
+  box-shadow: inset 0 -3px 0 var(--accent);
 }
 
 #sheet-tabs input {
@@ -880,8 +921,8 @@ footer {
 
 #dv-menu li:hover,
 #dv-menu li[aria-selected="true"] {
-  background: #e7e5fb;
-  color: #3730a3;
+  background: #e1efe6;
+  color: #185c37;
 }
 
 /* Painel de campos da tabela dinâmica, encaixado à direita da grade. */
@@ -956,7 +997,7 @@ footer {
 }
 
 .pvt-field:hover {
-  border-color: #4f46e5;
+  border-color: #217346;
 }
 
 #pivot-panel > * {
@@ -1015,7 +1056,7 @@ footer {
 }
 
 .pvt-chip[data-open="true"] {
-  border-color: #4f46e5;
+  border-color: #217346;
   background: #eef2ff;
 }
 
@@ -1119,8 +1160,8 @@ footer {
 }
 
 #pivot-menu li:hover {
-  background: #e7e5fb;
-  color: #3730a3;
+  background: #e1efe6;
+  color: #185c37;
 }
 
 #zoom-box {
