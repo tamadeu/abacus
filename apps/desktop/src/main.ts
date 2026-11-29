@@ -19,6 +19,7 @@ import { FUNCTION_HELP, argIndex, callAt } from "./function-help";
 import { setupPivotPanel } from "./pivot";
 import { setupValidationPanel } from "./validation";
 import FUNCTIONS from "./functions.json";
+import { withDecimals } from "./number-format";
 import { formulaRefs } from "./refs";
 
 const HEADER_WIDTH = 48;
@@ -1311,6 +1312,57 @@ async function commit(moveCols: number, moveRows: number) {
   await move(moveCols, moveRows);
   await fitRow(edited);
   await fitColumn(edited);
+}
+
+/**
+ * Soma automática do Excel, para qualquer função de resumo. Numa célula só,
+ * usa os números contíguos acima dela (ou, sem eles, à esquerda); numa
+ * seleção, escreve o resultado de cada coluna na linha logo abaixo.
+ */
+async function autoFunction(name: string) {
+  if (!engine.formatting || !(await write())) return;
+  const range = selectedRange();
+  const firstCol = Math.max(0, range.col - 50);
+  const firstRow = Math.max(0, range.row - 500);
+  const view = await engine.view(
+    sheet,
+    firstCol,
+    firstRow,
+    (range.col - firstCol + range.cols + 1) * 400,
+    (range.row - firstRow + range.rows + 1) * 60,
+  );
+  const isNumber = (col: number, row: number) =>
+    view.cells.some((cell) => cell.col === col && cell.row === row && cell.kind === "number");
+  const edits: [number, number, string][] = [];
+  if (range.cols * range.rows > 1) {
+    for (let col = range.col; col < range.col + range.cols; col++) {
+      const last = range.row + range.rows - 1;
+      edits.push([col, last + 1, `=${name}(${colName(col)}${range.row + 1}:${colName(col)}${last + 1})`]);
+    }
+  } else {
+    let top = range.row;
+    while (top > 0 && isNumber(range.col, top - 1)) top--;
+    let left = range.col;
+    while (left > 0 && isNumber(left - 1, range.row)) left--;
+    const col = colName(range.col);
+    if (top < range.row) edits.push([range.col, range.row, `=${name}(${col}${top + 1}:${col}${range.row})`]);
+    else if (left < range.col) {
+      edits.push([range.col, range.row, `=${name}(${colName(left)}${range.row + 1}:${colName(range.col - 1)}${range.row + 1})`]);
+    }
+  }
+  if (edits.length === 0) {
+    startEdit(`=${name}(`, "edit");
+    return;
+  }
+  try {
+    for (const [col, row, input] of edits) await engine.setCell(sheet, col, row, input);
+    markModified();
+    statusEl.textContent = "Pronto";
+  } catch (error) {
+    statusEl.textContent = `Erro ao inserir a fórmula: ${error}`;
+  }
+  canvas.focus();
+  await refresh();
 }
 
 /** Aplica uma propriedade de estilo à seleção. */
@@ -2778,6 +2830,19 @@ for (const button of document.querySelectorAll<HTMLElement>("[data-align]")) {
 for (const button of document.querySelectorAll<HTMLElement>("[data-format]")) {
   button.addEventListener("click", () => void format("format", button.dataset.format!));
 }
+for (const button of document.querySelectorAll<HTMLElement>("[data-decimals]")) {
+  button.addEventListener("click", () => {
+    const current = cells.get(key(pos.anchor.col, pos.anchor.row))?.style?.numFmt ?? "General";
+    const next = withDecimals(current, Number(button.dataset.decimals));
+    if (next !== current) void format("format", next);
+  });
+}
+for (const button of document.querySelectorAll<HTMLElement>("[data-autosum]")) {
+  button.addEventListener("click", () => void autoFunction(button.dataset.autosum!));
+}
+$("#insert-function").addEventListener("click", () => {
+  if (engine.formatting) startEdit("=", "enter");
+});
 // `change` dispara uma vez, ao fechar o seletor; `input` dispararia a cada movimento.
 textColor.addEventListener("change", () => void format("color", textColor.value));
 fillColor.addEventListener("change", () => void format("fill", fillColor.value));

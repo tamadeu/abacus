@@ -20,6 +20,8 @@ export interface CellStyle {
   size: number | null;
   /** O texto quebra em várias linhas dentro da célula. */
   wrap: boolean;
+  /** Formato numérico (`#,##0.00`…); `null` é o geral. */
+  numFmt: string | null;
   /** Bordas da célula, na ordem: cima, direita, baixo, esquerda. */
   borders: [BorderLine | null, BorderLine | null, BorderLine | null, BorderLine | null];
 }

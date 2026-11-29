@@ -257,6 +257,9 @@ pub struct CellStyle {
     pub size: Option<u16>,
     /// O texto quebra em várias linhas dentro da célula.
     pub wrap: bool,
+    /// Formato numérico (`#,##0.00`, `0%`…); ausente quando é o geral.
+    #[serde(rename = "numFmt")]
+    pub num_fmt: Option<String>,
     /// Bordas da célula, na ordem: cima, direita, baixo, esquerda.
     pub borders: [Option<BorderLine>; 4],
 }
@@ -1309,6 +1312,7 @@ impl Engine {
             valign,
             size,
             wrap: style.alignment.as_ref().is_some_and(|a| a.wrap_text),
+            num_fmt: Some(style.num_fmt.clone()).filter(|fmt| !fmt.eq_ignore_ascii_case("general")),
             borders: [
                 border(&style.border.top),
                 border(&style.border.right),

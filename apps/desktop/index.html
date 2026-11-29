@@ -64,6 +64,8 @@
         <symbol id="i-replace" viewBox="0 0 24 24"><path d="M4 8h13l-3-3M20 16H7l3 3"/></symbol>
         <symbol id="i-freeze" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="1"/><path d="M3 10h18M9 4v16" stroke-width="3"/></symbol>
         <symbol id="i-unfreeze" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="1"/><path d="M3 10h18M9 4v16" stroke-dasharray="2 2"/></symbol>
+        <symbol id="i-sigma" viewBox="0 0 24 24"><path d="M18 5H7l6 7-6 7h11"/></symbol>
+        <symbol id="i-fx" viewBox="0 0 24 24"><path d="M10 5c-2 0-3 1-3.5 3L5 19M4 11h6M14 11l5 8M19 11l-5 8"/></symbol>
         <symbol id="i-hide" viewBox="0 0 24 24"><path d="M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/><path d="M4 4l16 16"/></symbol>
         <symbol id="i-show" viewBox="0 0 24 24"><path d="M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></symbol>
       </defs>
@@ -71,6 +73,7 @@
     <div class="tabs" role="tablist" aria-label="Faixa de opções">
       <button type="button" role="tab" id="tab-home" data-tab="home" aria-controls="panel-home" aria-selected="true">Página Inicial</button>
       <button type="button" role="tab" id="tab-insert" data-tab="insert" aria-controls="panel-insert" aria-selected="false" tabindex="-1">Inserir</button>
+      <button type="button" role="tab" id="tab-formulas" data-tab="formulas" aria-controls="panel-formulas" aria-selected="false" tabindex="-1">Fórmulas</button>
       <button type="button" role="tab" id="tab-data" data-tab="data" aria-controls="panel-data" aria-selected="false" tabindex="-1">Dados</button>
       <button type="button" role="tab" id="tab-view" data-tab="view" aria-controls="panel-view" aria-selected="false" tabindex="-1">Exibir</button>
     </div>
@@ -145,7 +148,9 @@
               <button type="button" class="small" data-format="general" title="Formato geral">Geral</button>
               <button type="button" class="small" data-format='"R$" #,##0.00' title="Moeda">R$</button>
               <button type="button" class="small" data-format="0.00%" title="Porcentagem">%</button>
-              <button type="button" class="small" data-format="#,##0.00" title="Número com duas casas">0,00</button>
+              <button type="button" class="small" data-format="#,##0.00" title="Número com separador de milhar e duas casas">0,00</button>
+              <button type="button" class="small" data-decimals="1" title="Aumentar casas decimais">+,0</button>
+              <button type="button" class="small" data-decimals="-1" title="Diminuir casas decimais">−,0</button>
             </div>
           </div>
         </div>
@@ -186,6 +191,24 @@
           </div>
         </div>
         <div class="group-label">Células</div>
+      </div>
+    </div>
+
+    <div class="toolbar" id="panel-formulas" role="tabpanel" aria-labelledby="tab-formulas" hidden>
+      <div class="group">
+        <div class="group-body">
+          <button type="button" class="big" data-autosum="SOMA" title="Somar os números acima (ou à esquerda) da célula ativa"><svg class="ic"><use href="#i-sigma"/></svg>Soma automática</button>
+          <div class="stack">
+            <button type="button" class="small" data-autosum="MÉDIA" title="Média dos números acima (ou à esquerda)"><svg class="ic"><use href="#i-sigma"/></svg>Média</button>
+            <button type="button" class="small" data-autosum="CONT.NÚM" title="Contar os números acima (ou à esquerda)"><svg class="ic"><use href="#i-sigma"/></svg>Contar números</button>
+          </div>
+          <div class="stack">
+            <button type="button" class="small" data-autosum="MÁXIMO" title="Maior valor acima (ou à esquerda)"><svg class="ic"><use href="#i-sigma"/></svg>Máximo</button>
+            <button type="button" class="small" data-autosum="MÍNIMO" title="Menor valor acima (ou à esquerda)"><svg class="ic"><use href="#i-sigma"/></svg>Mínimo</button>
+          </div>
+          <button type="button" class="big" id="insert-function" title="Começar uma fórmula na célula ativa; a lista de funções aparece ao digitar"><svg class="ic"><use href="#i-fx"/></svg>Inserir função</button>
+        </div>
+        <div class="group-label">Biblioteca de Funções</div>
       </div>
     </div>
 
