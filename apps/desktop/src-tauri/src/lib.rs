@@ -343,6 +343,27 @@ fn export_csv(state: State<'_, AppState>, sheet: u32, path: String) -> Result<()
 
 /// Abre numa planilha nova os registros por trás de uma célula da tabela dinâmica.
 #[tauri::command]
+fn pivot_marks(state: State<'_, AppState>, sheet: u32) -> Result<Vec<pivot_sheet::PivotMark>, String> {
+    state.with(|engine| Ok(engine.pivot_marks(sheet)))
+}
+
+#[tauri::command]
+fn pivot_toggle(
+    state: State<'_, AppState>,
+    id: u32,
+    axis: String,
+    key: Vec<String>,
+    collapsed: bool,
+) -> Result<Pivot, String> {
+    state.with(|engine| engine.pivot_toggle(id, &axis, key, collapsed))
+}
+
+#[tauri::command]
+fn pivot_fold_all(state: State<'_, AppState>, id: u32, axis: String, collapse: bool) -> Result<Pivot, String> {
+    state.with(|engine| engine.pivot_fold_all(id, &axis, collapse))
+}
+
+#[tauri::command]
 fn pivot_detail(state: State<'_, AppState>, id: u32, row: u32, col: u32) -> Result<u32, String> {
     state.with(|engine| engine.pivot_detail(id, row, col))
 }
@@ -670,6 +691,9 @@ pub fn run() {
             save_file,
             export_csv,
             pivot_detail,
+            pivot_marks,
+            pivot_toggle,
+            pivot_fold_all,
             get_protection,
             set_protected,
             set_unlocked,

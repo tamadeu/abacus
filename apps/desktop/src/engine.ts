@@ -141,6 +141,16 @@ export interface PivotValue {
 }
 
 /** Uma tabela dinâmica. */
+/** Onde um grupo da tabela dinâmica mostra o sinal de expandir ou recolher. */
+export interface PivotMark {
+  pivot: number;
+  axis: "rows" | "cols";
+  row: number;
+  col: number;
+  key: string[];
+  collapsed: boolean;
+}
+
 export interface Pivot {
   /** 0 numa tabela nova. */
   id: number;
@@ -152,6 +162,9 @@ export interface Pivot {
   row: number;
   rows: PivotField[];
   cols: PivotField[];
+  /** Grupos recolhidos, de fora para dentro. */
+  collapsedRows?: string[][];
+  collapsedCols?: string[][];
   values: PivotValue[];
   filters: { field: string; hidden: string[] }[];
   grandRows: boolean;
@@ -564,6 +577,9 @@ export interface Engine {
   pivots(sheet: number): Promise<Pivot[]>;
   /** Abre numa planilha nova os registros por trás de uma célula da tabela; devolve o índice dela. */
   pivotDetail(id: number, row: number, col: number): Promise<number>;
+  pivotMarks(sheet: number): Promise<PivotMark[]>;
+  pivotToggle(id: number, axis: "rows" | "cols", key: string[], collapsed: boolean): Promise<Pivot>;
+  pivotFoldAll(id: number, axis: "rows" | "cols", collapse: boolean): Promise<Pivot>;
   pivotFields(sheet: number, source: string): Promise<string[]>;
   pivotItems(sheet: number, source: string, field: PivotField): Promise<string[]>;
   addPivot(pivot: Pivot): Promise<Pivot>;
@@ -834,6 +850,18 @@ class TauriEngine implements Engine {
 
   pivotDetail(id: number, row: number, col: number): Promise<number> {
     return invoke("pivot_detail", { id, row, col });
+  }
+
+  pivotMarks(sheet: number): Promise<PivotMark[]> {
+    return invoke("pivot_marks", { sheet });
+  }
+
+  pivotToggle(id: number, axis: "rows" | "cols", key: string[], collapsed: boolean): Promise<Pivot> {
+    return invoke("pivot_toggle", { id, axis, key, collapsed });
+  }
+
+  pivotFoldAll(id: number, axis: "rows" | "cols", collapse: boolean): Promise<Pivot> {
+    return invoke("pivot_fold_all", { id, axis, collapse });
   }
 
   pivots(sheet: number): Promise<Pivot[]> {
@@ -1216,6 +1244,18 @@ class PreviewEngine implements Engine {
 
   async pivotDetail(): Promise<number> {
     throw new Error("não há detalhes na prévia");
+  }
+
+  async pivotMarks(): Promise<PivotMark[]> {
+    return [];
+  }
+
+  async pivotToggle(): Promise<Pivot> {
+    throw new Error("não há tabelas dinâmicas na prévia");
+  }
+
+  async pivotFoldAll(): Promise<Pivot> {
+    throw new Error("não há tabelas dinâmicas na prévia");
   }
 
   async pivots(): Promise<Pivot[]> {

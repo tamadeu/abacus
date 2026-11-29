@@ -171,6 +171,11 @@ pub struct Pivot {
     /// Repete o nome do grupo em todas as linhas.
     #[serde(default)]
     pub repeat_labels: bool,
+    /// Grupos recolhidos nas linhas e nas colunas: a chave de cada grupo, do campo de fora para dentro.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub collapsed_rows: Vec<Vec<String>>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub collapsed_cols: Vec<Vec<String>>,
     /// Tamanho da última grade escrita, para limpá-la ao atualizar.
     #[serde(default)]
     pub width: u32,
@@ -203,7 +208,26 @@ pub enum Role {
     Header,
     Body,
     Subtotal,
+    /// Grupo recolhido: uma linha (ou coluna) só, com o total do grupo.
+    Folded,
     Grand,
+}
+
+/// Qual eixo da tabela.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Axis {
+    Rows,
+    Cols,
+}
+
+/// O sinal de expandir ou recolher de um grupo, na posição da grade onde fica o nome dele.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Mark {
+    pub axis: Axis,
+    pub row: usize,
+    pub col: usize,
+    pub key: Vec<String>,
+    pub collapsed: bool,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -229,6 +253,8 @@ pub struct Grid {
     pub row_keys: Vec<Option<Vec<String>>>,
     /// Para cada coluna, a chave do item e o valor que ela mostra; `None` nos títulos das linhas.
     pub col_keys: Vec<Option<(Vec<String>, usize)>>,
+    /// Onde cada grupo mostra o sinal de expandir ou recolher.
+    pub marks: Vec<Mark>,
 }
 
 // ---------------------------------------------------------------------------
@@ -557,6 +583,8 @@ pub fn value_title(vf: &ValueField) -> String {
 enum Kind {
     Leaf,
     Sub,
+    /// Grupo recolhido.
+    Folded,
     Grand,
 }
 
@@ -574,6 +602,7 @@ struct AxisCtx<'a> {
     /// Total do valor `index` para uma chave de prefixo.
     metric: &'a dyn Fn(&[String], usize) -> Option<f64>,
     subtotals: bool,
+    collapsed: HashSet<String>,
 }
 
 fn walk(ctx: &AxisCtx, prefix: &[String], keys: &[&Vec<String>], out: &mut Vec<Item>) {
@@ -608,6 +637,10 @@ fn walk(ctx: &AxisCtx, prefix: &[String], keys: &[&Vec<String>], out: &mut Vec<I
         if level + 1 == ctx.fields.len() {
             out.push(Item { key: next, kind: Kind::Leaf });
         } else {
+            if ctx.collapsed.contains(&join(&next)) {
+                out.push(Item { key: next, kind: Kind::Folded });
+                continue;
+            }
             let sub: Vec<&Vec<String>> = keys.iter().copied().filter(|k| k[level] == *kid).collect();
             walk(ctx, &next, &sub, out);
             if ctx.subtotals {
@@ -629,6 +662,26 @@ fn build_items(ctx: &AxisCtx, keys: &[Vec<String>], grand: bool) -> Vec<Item> {
         out.push(Item { key: Vec::new(), kind: Kind::Grand });
     }
     out
+}
+
+fn collapsed_set(keys: &[Vec<String>]) -> HashSet<String> {
+    keys.iter().map(|k| join(k)).collect()
+}
+
+/// O item `item` repete o grupo do item anterior até o nível `level`.
+fn same_group(previous: Option<&Item>, item: &Item, level: usize) -> bool {
+    previous.is_some_and(|p| {
+        matches!(p.kind, Kind::Leaf | Kind::Folded) && p.key.len() > level && p.key[..=level] == item.key[..=level]
+    })
+}
+
+fn role_of(kind: Kind) -> Role {
+    match kind {
+        Kind::Leaf => Role::Body,
+        Kind::Sub => Role::Subtotal,
+        Kind::Folded => Role::Folded,
+        Kind::Grand => Role::Grand,
+    }
 }
 
 fn join(key: &[String]) -> String {
@@ -654,6 +707,7 @@ pub fn compute(pivot: &Pivot, source: &Source) -> Result<Grid, String> {
             page_rows: 0,
             row_keys: vec![None],
             col_keys: vec![None],
+            marks: Vec::new(),
         });
     }
     // Sem valores não há o que cruzar: só a lista de itens das linhas.
@@ -755,12 +809,24 @@ pub fn compute(pivot: &Pivot, source: &Source) -> Result<Grid, String> {
         if pivot.values.is_empty() { None } else { raw("", &join(key), vi.min(last_value)) }
     };
     let row_items = build_items(
-        &AxisCtx { fields: &pivot.rows, labels: &row_labels, metric: &row_metric, subtotals: pivot.subtotals },
+        &AxisCtx {
+            fields: &pivot.rows,
+            labels: &row_labels,
+            metric: &row_metric,
+            subtotals: pivot.subtotals,
+            collapsed: collapsed_set(&pivot.collapsed_rows),
+        },
         &row_keys,
         pivot.grand_rows,
     );
     let col_items = build_items(
-        &AxisCtx { fields: &pivot.cols, labels: &col_labels, metric: &col_metric, subtotals: pivot.subtotals },
+        &AxisCtx {
+            fields: &pivot.cols,
+            labels: &col_labels,
+            metric: &col_metric,
+            subtotals: pivot.subtotals,
+            collapsed: collapsed_set(&pivot.collapsed_cols),
+        },
         &col_keys,
         pivot.grand_cols,
     );
@@ -777,14 +843,14 @@ pub fn compute(pivot: &Pivot, source: &Source) -> Result<Grid, String> {
     let mut col_formats: Vec<Option<String>> = vec![None; width];
     let mut col_keys: Vec<Option<(Vec<String>, usize)>> = vec![None; width];
     // Cabeçalhos das colunas.
+    let mut marks: Vec<Mark> = Vec::new();
     let mut previous: Option<&Item> = None;
     for (n, item) in col_items.iter().enumerate() {
         for h in 0..pivot.cols.len() {
+            let own = matches!(item.kind, Kind::Leaf | Kind::Folded) && item.key.len() > h;
+            let fresh = own && (!same_group(previous, item, h) || pivot.repeat_labels);
             let text = match item.kind {
-                Kind::Leaf if item.key.len() > h => {
-                    let same = previous.is_some_and(|p| p.kind == Kind::Leaf && p.key[..=h] == item.key[..=h]);
-                    (!same || pivot.repeat_labels).then(|| item.key[h].clone())
-                }
+                Kind::Leaf | Kind::Folded if own => fresh.then(|| item.key[h].clone()),
                 Kind::Sub if h + 1 == item.key.len() => Some(format!("{} Total", item.key[h])),
                 Kind::Grand if h == 0 => Some(GRAND_LABEL.to_string()),
                 _ => None,
@@ -792,15 +858,22 @@ pub fn compute(pivot: &Pivot, source: &Source) -> Result<Grid, String> {
             if let Some(text) = text {
                 cells[h][label_cols + n * value_count] = Out::Text(text);
             }
+            let folded_here = item.kind == Kind::Folded && h + 1 == item.key.len();
+            let foldable = item.kind == Kind::Leaf && h + 1 < pivot.cols.len();
+            if (folded_here || foldable && !same_group(previous, item, h)) && own {
+                marks.push(Mark {
+                    axis: Axis::Cols,
+                    row: h,
+                    col: label_cols + n * value_count,
+                    key: item.key[..=h].to_vec(),
+                    collapsed: folded_here,
+                });
+            }
         }
         previous = Some(item);
         for vi in 0..value_count {
             let c = label_cols + n * value_count + vi;
-            col_roles[c] = match item.kind {
-                Kind::Leaf => Role::Body,
-                Kind::Sub => Role::Subtotal,
-                Kind::Grand => Role::Grand,
-            };
+            col_roles[c] = role_of(item.kind);
             col_keys[c] = Some((item.key.clone(), vi));
             let vf = &pivot.values[vi];
             col_formats[c] = if !vf.format.trim().is_empty() {
@@ -835,19 +908,32 @@ pub fn compute(pivot: &Pivot, source: &Source) -> Result<Grid, String> {
     for item in &row_items {
         let mut line = vec![Out::Empty; width];
         for l in 0..pivot.rows.len() {
+            let own = matches!(item.kind, Kind::Leaf | Kind::Folded) && item.key.len() > l;
+            let first_after_sub = previous.is_some_and(|p| p.kind == Kind::Sub);
+            let fresh = own
+                && (!same_group(previous, item, l)
+                    || first_after_sub
+                    || l + 1 == pivot.rows.len()
+                    || pivot.repeat_labels);
             let text = match item.kind {
-                Kind::Leaf if item.key.len() > l => {
-                    let same = previous.is_some_and(|p| p.kind == Kind::Leaf && p.key[..=l] == item.key[..=l]);
-                    let first_after_sub = previous.is_some_and(|p| p.kind != Kind::Leaf);
-                    (!same || first_after_sub || l + 1 == pivot.rows.len() || pivot.repeat_labels)
-                        .then(|| item.key[l].clone())
-                }
+                Kind::Leaf | Kind::Folded if own => fresh.then(|| item.key[l].clone()),
                 Kind::Sub if l + 1 == item.key.len() => Some(format!("{} Total", item.key[l])),
                 Kind::Grand if l == 0 => Some(GRAND_LABEL.to_string()),
                 _ => None,
             };
             if let Some(text) = text {
                 line[l] = Out::Text(text);
+            }
+            let folded_here = item.kind == Kind::Folded && l + 1 == item.key.len();
+            let foldable = item.kind == Kind::Leaf && l + 1 < pivot.rows.len();
+            if (folded_here || foldable && !same_group(previous, item, l)) && own {
+                marks.push(Mark {
+                    axis: Axis::Rows,
+                    row: cells.len(),
+                    col: l,
+                    key: item.key[..=l].to_vec(),
+                    collapsed: folded_here,
+                });
             }
         }
         if pivot.rows.is_empty() {
@@ -864,11 +950,7 @@ pub fn compute(pivot: &Pivot, source: &Source) -> Result<Grid, String> {
             }
         }
         row_keys.push(Some(item.key.clone()));
-        row_roles.push(match item.kind {
-            Kind::Leaf => Role::Body,
-            Kind::Sub => Role::Subtotal,
-            Kind::Grand => Role::Grand,
-        });
+        row_roles.push(role_of(item.kind));
         cells.push(line);
     }
     // Os filtros aparecem acima da tabela, como no Excel.
@@ -900,13 +982,16 @@ pub fn compute(pivot: &Pivot, source: &Source) -> Result<Grid, String> {
         roles.extend(row_roles);
         row_roles = roles;
         row_keys.splice(0..0, vec![None; page_rows]);
+        for mark in &mut marks {
+            mark.row += page_rows;
+        }
         page.extend(cells);
         cells = page;
         col_roles.resize(width.max(2), Role::Body);
         col_formats.resize(width.max(2), None);
         col_keys.resize(width.max(2), None);
     }
-    Ok(Grid { cells, row_roles, col_roles, col_formats, header_rows, label_cols, page_rows, row_keys, col_keys })
+    Ok(Grid { cells, row_roles, col_roles, col_formats, header_rows, label_cols, page_rows, row_keys, col_keys, marks })
 }
 
 type ActiveFilter = (usize, Field, HashSet<String>);
@@ -1045,6 +1130,8 @@ mod tests {
             grand_cols: true,
             subtotals: true,
             repeat_labels: false,
+            collapsed_rows: Vec::new(),
+            collapsed_cols: Vec::new(),
             width: 0,
             height: 0,
             chart_area: None,
@@ -1093,6 +1180,50 @@ mod tests {
         p.subtotals = false;
         let plain = compute(&p, &data()).unwrap();
         assert_eq!(plain.cells.len(), 1 + 4 + 1);
+    }
+
+    #[test]
+    fn collapsed_groups_show_one_row_with_the_group_total() {
+        let mut p = pivot();
+        p.rows = vec![field("Região"), field("Produto")];
+        // Tudo aberto: cada região marca seu grupo na primeira linha.
+        let open = compute(&p, &data()).unwrap();
+        let marks: Vec<_> = open.marks.iter().map(|m| (m.row, m.col, m.key.clone(), m.collapsed)).collect();
+        assert_eq!(marks, vec![(1, 0, vec!["Norte".to_string()], false), (4, 0, vec!["Sul".to_string()], false)]);
+        p.collapsed_rows = vec![vec!["Norte".into()]];
+        let grid = compute(&p, &data()).unwrap();
+        // Norte vira uma linha só, com o total; Sul continua aberto.
+        assert_eq!(grid.cells[1][0], t("Norte"));
+        assert_eq!(grid.cells[1][1], Out::Empty);
+        assert_eq!(grid.cells[1][2], Out::Num(120.0));
+        assert_eq!(grid.row_roles[1], Role::Folded);
+        assert_eq!(grid.cells[2][0], t("Sul"));
+        assert_eq!(grid.cells[2][1], t("A"));
+        assert!(grid.marks[0].collapsed);
+        assert_eq!(grid.marks[1].key, vec!["Sul".to_string()]);
+        // Sem subtotais, o grupo recolhido ainda mostra o total.
+        p.subtotals = false;
+        let plain = compute(&p, &data()).unwrap();
+        assert_eq!(plain.cells[1][2], Out::Num(120.0));
+        assert_eq!(plain.cells.len(), 1 + 1 + 2 + 1);
+    }
+
+    #[test]
+    fn collapsed_column_groups_fold_the_header() {
+        let mut p = pivot();
+        p.rows = vec![field("Região")];
+        p.cols = vec![field("Produto"), field("Qtd")];
+        p.collapsed_cols = vec![vec!["A".into()]];
+        let grid = compute(&p, &data()).unwrap();
+        assert!(
+            grid.marks
+                .iter()
+                .any(|m| m.axis == Axis::Cols && m.row == 0 && m.key == vec!["A".to_string()] && m.collapsed)
+        );
+        // O grupo A fica numa coluna só, com o total de A (Norte: 70).
+        assert_eq!(grid.cells[0][1], t("A"));
+        let norte = grid.cells.iter().find(|r| r[0] == t("Norte")).unwrap();
+        assert_eq!(norte[1], Out::Num(70.0));
     }
 
     #[test]

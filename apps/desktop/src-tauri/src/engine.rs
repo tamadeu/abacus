@@ -3271,6 +3271,8 @@ mod tests {
             grand_cols: true,
             subtotals: true,
             repeat_labels: false,
+            collapsed_rows: Vec::new(),
+            collapsed_cols: Vec::new(),
             width: 0,
             height: 0,
             chart_area: None,
@@ -3329,6 +3331,29 @@ mod tests {
         // Tudo voltou num passo do desfazer.
         e.undo().unwrap();
         assert_eq!(e.sheet_names().len(), 2);
+    }
+
+    #[test]
+    fn pivot_groups_fold_and_unfold_in_one_undo_step() {
+        let mut e = sales();
+        e.add_pivot(pv(&["Região", "Produto"], &[])).unwrap();
+        let before = e.pivots(0)[0].height;
+        let marks = e.pivot_marks(0);
+        assert!(marks.iter().all(|m| m.pivot == 1 && m.axis == "rows" && !m.collapsed));
+        let first = marks[0].clone();
+        let folded = e.pivot_toggle(1, "rows", first.key.clone(), true).unwrap();
+        assert!(folded.height < before);
+        assert!(e.pivot_marks(0).iter().any(|m| m.collapsed && m.key == first.key));
+        e.undo().unwrap();
+        assert_eq!(e.pivots(0)[0].height, before);
+        assert!(e.pivots(0)[0].collapsed_rows.is_empty());
+        // Recolher e expandir tudo.
+        let all = e.pivot_fold_all(1, "rows", true).unwrap();
+        assert!(all.height < before);
+        assert!(e.pivot_marks(0).iter().all(|m| m.collapsed));
+        let open = e.pivot_fold_all(1, "rows", false).unwrap();
+        assert_eq!(open.height, before);
+        assert!(e.pivot_toggle(1, "diagonal", vec![], true).is_err());
     }
 
     #[test]

@@ -6,7 +6,7 @@ use ironcalc::base::cell::CellValue;
 use crate::charts::ChartKind;
 use crate::engine::{ChartView, Engine, MAX_COLS, MAX_ROWS, Range, Snapshot, StyleProperty, area, to_ironcalc};
 use crate::package;
-use crate::pivot::{self, Field, Grid, Out, Pivot, Role, Source, SrcCell};
+use crate::pivot::{self, Axis, Field, Grid, Out, Pivot, Role, Source, SrcCell};
 use crate::validation::parse_range_text;
 
 /// Passa disto, a grade não é escrita.
@@ -42,8 +42,9 @@ fn tsv_field(text: &str) -> String {
 fn chart_area(at: Range, grid: &Grid) -> Option<Range> {
     let head = grid.page_rows + grid.header_rows.checked_sub(1)?;
     let first_col = grid.label_cols.checked_sub(1)?;
-    let rows = grid.row_roles.iter().skip(head + 1).take_while(|r| **r == Role::Body).count();
-    let cols = grid.col_roles.iter().skip(grid.label_cols).take_while(|r| **r == Role::Body).count();
+    let rows = grid.row_roles.iter().skip(head + 1).take_while(|r| matches!(**r, Role::Body | Role::Folded)).count();
+    let cols =
+        grid.col_roles.iter().skip(grid.label_cols).take_while(|r| matches!(**r, Role::Body | Role::Folded)).count();
     (rows > 0 && cols > 0).then_some(Range {
         col: at.col + first_col as u32,
         row: at.row + head as u32,
@@ -57,7 +58,8 @@ fn chart_area(at: Range, grid: &Grid) -> Option<Range> {
 fn chart_names(grid: &Grid) -> Vec<String> {
     let first = grid.page_rows;
     let last = grid.page_rows + grid.header_rows;
-    let cols = grid.col_roles.iter().skip(grid.label_cols).take_while(|r| **r == Role::Body).count();
+    let cols =
+        grid.col_roles.iter().skip(grid.label_cols).take_while(|r| matches!(**r, Role::Body | Role::Folded)).count();
     (grid.label_cols..grid.label_cols + cols)
         .map(|col| {
             (first..last)
@@ -90,6 +92,18 @@ fn grid_text(grid: &Grid) -> String {
 
 fn overlaps(a: Range, b: Range) -> bool {
     a.col < b.col + b.cols && b.col < a.col + a.cols && a.row < b.row + b.rows && b.row < a.row + a.rows
+}
+
+/// Onde um grupo da tabela mostra o sinal de expandir ou recolher.
+#[derive(Debug, Clone, serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PivotMark {
+    pub pivot: u32,
+    pub axis: &'static str,
+    pub row: u32,
+    pub col: u32,
+    pub key: Vec<String>,
+    pub collapsed: bool,
 }
 
 impl Engine {
@@ -274,7 +288,7 @@ impl Engine {
         for (i, role) in grid.row_roles.iter().enumerate().skip(top + grid.header_rows) {
             let line = rows_of(i, 1);
             match role {
-                Role::Subtotal => self.format(sheet, line, StyleProperty::Bold, "true")?,
+                Role::Subtotal | Role::Folded => self.format(sheet, line, StyleProperty::Bold, "true")?,
                 Role::Grand => {
                     self.format(sheet, line, StyleProperty::Bold, "true")?;
                     self.format(sheet, line, StyleProperty::Fill, GRAND_FILL)?;
@@ -294,7 +308,7 @@ impl Engine {
                     self.format(sheet, column, StyleProperty::Format, format)?;
                 }
                 match role {
-                    Role::Subtotal => self.format(sheet, column, StyleProperty::Bold, "true")?,
+                    Role::Subtotal | Role::Folded => self.format(sheet, column, StyleProperty::Bold, "true")?,
                     Role::Grand => {
                         self.format(sheet, column, StyleProperty::Bold, "true")?;
                         self.format(sheet, column, StyleProperty::Fill, GRAND_FILL)?;
@@ -352,6 +366,63 @@ impl Engine {
         self.sync_pivot_charts(&done);
         self.note_state();
         Ok(done)
+    }
+
+    /// Os sinais de expandir e recolher das tabelas de uma planilha, já na posição da planilha.
+    pub fn pivot_marks(&self, sheet: u32) -> Vec<PivotMark> {
+        let mut out = Vec::new();
+        for pivot in self.pivots.iter().filter(|p| p.sheet == sheet) {
+            let Ok(source) = self.read_source(pivot.source_sheet, &pivot.source) else { continue };
+            let Ok(grid) = pivot::compute(pivot, &source) else { continue };
+            for mark in grid.marks {
+                out.push(PivotMark {
+                    pivot: pivot.id,
+                    axis: if mark.axis == Axis::Rows { "rows" } else { "cols" },
+                    row: pivot.row + mark.row as u32,
+                    col: pivot.col + mark.col as u32,
+                    key: mark.key,
+                    collapsed: mark.collapsed,
+                });
+            }
+        }
+        out
+    }
+
+    /// Recolhe ou expande um grupo da tabela.
+    pub fn pivot_toggle(&mut self, id: u32, axis: &str, key: Vec<String>, collapsed: bool) -> Result<Pivot, String> {
+        let mut pivot = self.pivots.iter().find(|p| p.id == id).ok_or("a tabela dinâmica não existe mais")?.clone();
+        let set = match axis {
+            "rows" => &mut pivot.collapsed_rows,
+            "cols" => &mut pivot.collapsed_cols,
+            _ => return Err("eixo inválido".into()),
+        };
+        set.retain(|k| *k != key);
+        if collapsed {
+            set.push(key);
+        }
+        self.update_pivot(pivot)
+    }
+
+    /// Recolhe ou expande todos os grupos de um eixo.
+    pub fn pivot_fold_all(&mut self, id: u32, axis: &str, collapse: bool) -> Result<Pivot, String> {
+        let mut pivot = self.pivots.iter().find(|p| p.id == id).ok_or("a tabela dinâmica não existe mais")?.clone();
+        let (which, wanted) = match axis {
+            "rows" => (&mut pivot.collapsed_rows, Axis::Rows),
+            "cols" => (&mut pivot.collapsed_cols, Axis::Cols),
+            _ => return Err("eixo inválido".into()),
+        };
+        which.clear();
+        if collapse {
+            // Com tudo aberto, cada grupo aparece uma vez.
+            let source = self.read_source(pivot.source_sheet, &pivot.source)?;
+            let open = pivot::compute(&pivot, &source)?;
+            let keys: Vec<Vec<String>> = open.marks.into_iter().filter(|m| m.axis == wanted).map(|m| m.key).collect();
+            match wanted {
+                Axis::Rows => pivot.collapsed_rows = keys,
+                Axis::Cols => pivot.collapsed_cols = keys,
+            }
+        }
+        self.update_pivot(pivot)
     }
 
     /// Lê a origem de novo e redesenha.

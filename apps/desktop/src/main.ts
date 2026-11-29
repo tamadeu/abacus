@@ -11,6 +11,7 @@ import {
   type Direction,
   type FilterOptions,
   type PaintStyle,
+  type PivotMark,
   type TableStyle,
   type Validation,
   type Range,
@@ -208,6 +209,7 @@ let foundKeys = new Set<string>();
 /** Filtro que o painel está montando: a tabela, a coluna e os valores dela. */
 let filtering: FilterOptions | null = null;
 /** Regras de validação da planilha aberta, para a seta da lista suspensa. */
+let pivotMarks: PivotMark[] = [];
 let validations: Validation[] = [];
 /** Arquivo aberto, ou `null` para uma pasta nova. */
 let filePath: string | null = null;
@@ -494,6 +496,15 @@ function wrapText(text: string, width: number): string[] {
   }
   if (line) lines.push(line);
   return lines;
+}
+
+/** O quadradinho de expandir ou recolher de um grupo da tabela dinâmica, se está na tela. */
+function markBox(mark: PivotMark): { left: number; top: number; size: number } | null {
+  if (!colOnScreen(mark.col) || !rowOnScreen(mark.row)) return null;
+  const box = rectOf({ col: mark.col, row: mark.row, cols: 1, rows: 1 });
+  const size = Math.min(11, box.height - 6);
+  if (size < 7 || box.width < size + 14) return null;
+  return { left: box.left + box.width - size - 4, top: box.top + (box.height - size) / 2, size };
 }
 
 /** A seta da lista suspensa, se a célula ativa tem uma regra de lista e está na tela. */
@@ -792,6 +803,26 @@ function draw() {
       ctx.fillText(line, left + 6, y);
       y += 16;
     }
+  }
+
+  // Sinais de expandir e recolher dos grupos das tabelas dinâmicas
+  for (const mark of pivotMarks) {
+    const box = markBox(mark);
+    if (!box) continue;
+    ctx.fillStyle = "#fff";
+    ctx.fillRect(box.left, box.top, box.size, box.size);
+    ctx.strokeStyle = COLORS.accent;
+    ctx.lineWidth = 1;
+    ctx.strokeRect(box.left + 0.5, box.top + 0.5, box.size - 1, box.size - 1);
+    const mid = box.size / 2;
+    ctx.beginPath();
+    ctx.moveTo(box.left + 2.5, box.top + mid);
+    ctx.lineTo(box.left + box.size - 2.5, box.top + mid);
+    if (mark.collapsed) {
+      ctx.moveTo(box.left + mid, box.top + 2.5);
+      ctx.lineTo(box.left + mid, box.top + box.size - 2.5);
+    }
+    ctx.stroke();
   }
 
   // Seta da lista suspensa na célula ativa
@@ -1264,6 +1295,7 @@ async function refresh() {
     charts = await engine.charts(sheet);
     validations = await engine.validations(sheet);
     pivotPanel.setKnown(await engine.pivots(sheet));
+    pivotMarks = await engine.pivotMarks(sheet);
     if (!charts.some((chart) => chart.id === selectedChart)) selectedChart = null;
     cells = new Map(view.cells.map((cell) => [key(cell.col, cell.row), cell]));
     merges = view.merges;
@@ -2536,6 +2568,18 @@ canvas.addEventListener("pointerdown", (event) => {
     canvas.setPointerCapture(event.pointerId);
     return;
   }
+  // O sinal de expandir ou recolher de um grupo da tabela dinâmica
+  if (px >= HEADER_WIDTH && py >= HEADER_HEIGHT) {
+    const mark = pivotMarks.find((candidate) => {
+      const box = markBox(candidate);
+      return box && px >= box.left - 2 && px <= box.left + box.size + 2 && py >= box.top - 2 && py <= box.top + box.size + 2;
+    });
+    if (mark) {
+      event.preventDefault();
+      void togglePivotGroup(mark);
+      return;
+    }
+  }
   // A seta da lista suspensa da célula ativa
   const arrow = listArrow();
   if (arrow && px >= arrow.left && px <= arrow.left + arrow.size && py >= arrow.top && py <= arrow.top + arrow.size) {
@@ -3295,6 +3339,7 @@ function runAction(action: string, at: { left: number; top: number }) {
   else if (action === "dv-open") void openValidation();
   else if (action === "pivot-new") void pivotPanel.create();
   else if (action === "pivot-refresh") void refreshPivots();
+  else if (action === "pivot-expand" || action === "pivot-collapse") void foldPivot(action === "pivot-collapse");
   else if (action === "freeze") void freezeAtSelection();
   else if (action === "unfreeze") void change("descongelar", () => engine.setFrozen(sheet, 0, 0));
   else void changeStructure(action);
@@ -3337,6 +3382,37 @@ for (const tab of tabs) {
     event.preventDefault();
     selectTab(tabs[(tabs.indexOf(tab) + shift + tabs.length) % tabs.length], true);
   });
+}
+
+/** Recolhe ou expande um grupo da tabela dinâmica. */
+async function togglePivotGroup(mark: PivotMark) {
+  if (!(await write())) return;
+  try {
+    await engine.pivotToggle(mark.pivot, mark.axis, mark.key, !mark.collapsed);
+    markModified();
+    await refresh();
+  } catch (error) {
+    statusEl.textContent = `Erro na tabela dinâmica: ${error}`;
+  }
+}
+
+/** Expande ou recolhe todos os grupos da tabela dinâmica da célula ativa. */
+async function foldPivot(collapse: boolean) {
+  const owner = pivotPanel.at(pos.anchor.col, pos.anchor.row);
+  if (!owner) {
+    statusEl.textContent = "Selecione uma célula da tabela dinâmica";
+    return;
+  }
+  if (!(await write())) return;
+  try {
+    // Os grupos de linhas e os de colunas, cada um do seu eixo.
+    await engine.pivotFoldAll(owner.id, "rows", collapse);
+    await engine.pivotFoldAll(owner.id, "cols", collapse);
+    markModified();
+    await refresh();
+  } catch (error) {
+    statusEl.textContent = `Erro na tabela dinâmica: ${error}`;
+  }
 }
 
 /** Refaz todas as tabelas dinâmicas a partir dos dados de origem. */

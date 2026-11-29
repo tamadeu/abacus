@@ -680,7 +680,15 @@ export function setupPivotPanel(deps: Deps) {
       // Mantém a largura e a altura reais da grade na definição aberta.
       if (pivot) {
         const same = list.find((item) => item.id === pivot?.id);
-        if (same) pivot = { ...pivot, width: same.width, height: same.height };
+        if (same) {
+          pivot = {
+            ...pivot,
+            width: same.width,
+            height: same.height,
+            collapsedRows: same.collapsedRows,
+            collapsedCols: same.collapsedCols,
+          };
+        }
       }
     },
 
