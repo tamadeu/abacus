@@ -321,7 +321,7 @@ pub struct BorderLine {
     pub dashed: bool,
 }
 
-#[derive(Debug, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "lowercase")]
 pub enum Align {
     Left,
@@ -329,7 +329,7 @@ pub enum Align {
     Right,
 }
 
-#[derive(Debug, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "lowercase")]
 pub enum VAlign {
     Top,
@@ -371,6 +371,8 @@ pub struct Engine {
     pub(crate) pivots: Vec<crate::pivot::Pivot>,
     /// O que o motor não guarda (tabelas dinâmicas, gráficos, validações) em cada ponto do desfazer.
     pub(crate) snaps: std::collections::BTreeMap<usize, Snapshot>,
+    /// Configuração de página de cada planilha; o motor não a conhece.
+    pub(crate) page_setups: std::collections::BTreeMap<u32, crate::print::PageSetup>,
 }
 
 /// O que o Abacus guarda fora do motor e que entra no desfazer.
@@ -400,6 +402,7 @@ impl Engine {
             validations: Vec::new(),
             pivots: Vec::new(),
             snaps: Default::default(),
+            page_setups: Default::default(),
         })
     }
 
@@ -416,10 +419,12 @@ impl Engine {
             validations: Vec::new(),
             pivots: Vec::new(),
             snaps: Default::default(),
+            page_setups: Default::default(),
         };
         if let Ok(bytes) = fs::read(path) {
             engine.charts = charts::read_from(&bytes, &engine.sheet_names());
             engine.validations = crate::validation::read_from(&bytes, &engine.sheet_names());
+            engine.page_setups = crate::print::read_from(&bytes, &engine.sheet_names());
             engine.pivots = crate::pivot_sheet::read_from(&bytes);
             engine.note_opened_state();
         }
@@ -469,6 +474,7 @@ impl Engine {
         let with_data: Vec<(Chart, ChartData)> =
             self.charts.iter().map(|chart| (chart.clone(), self.data_of(chart))).collect();
         let buffer = crate::validation::write_into(buffer, &self.sheet_names(), &self.validations)?;
+        let buffer = crate::print::write_into(buffer, &self.sheet_names(), &self.page_setups)?;
         let buffer = crate::pivot_sheet::write_into(buffer, &self.pivots)?;
         let buffer = charts::write_into(buffer, &self.sheet_names(), &with_data)?;
         let buffer = self.write_native_pivots(buffer)?;

@@ -419,6 +419,25 @@ export interface FileAccess {
  * esta interface, então trocar a casca (Tauri hoje, WebAssembly na versão
  * web) não muda o resto do código.
  */
+/** Como uma planilha é impressa. */
+export interface PageSetup {
+  orientation: "portrait" | "landscape";
+  paper: "a4" | "letter" | "legal" | "a3";
+  margins: "normal" | "narrow" | "wide";
+  fitWidth: boolean;
+  gridlines: boolean;
+  printArea: Range | null;
+}
+
+export const DEFAULT_PAGE_SETUP: PageSetup = {
+  orientation: "portrait",
+  paper: "a4",
+  margins: "normal",
+  fitWidth: false,
+  gridlines: false,
+  printArea: null,
+};
+
 export interface Engine {
   /** Aviso fixo para mostrar no cabeçalho, se houver. */
   readonly notice: string | null;
@@ -459,6 +478,12 @@ export interface Engine {
   paintCells(sheet: number, range: Range, style: PaintStyle): Promise<void>;
   /** Formata o intervalo como tabela: cabeçalho e linhas alternadas. */
   formatAsTable(sheet: number, range: Range, style: TableStyle): Promise<void>;
+  /** A configuração de página da planilha. */
+  pageSetup(sheet: number): Promise<PageSetup>;
+  /** Define a configuração de página da planilha. */
+  setPageSetup(sheet: number, setup: PageSetup): Promise<void>;
+  /** Grava a planilha como PDF; devolve o caminho, ou `null` se cancelado. */
+  exportPdf(sheet: number): Promise<string | null>;
   /** Apaga o conteúdo das células do intervalo, mantendo o estilo. */
   clearCells(sheet: number, range: Range): Promise<void>;
   /** Mescla o intervalo numa célula só, centralizada. */
@@ -660,6 +685,22 @@ class TauriEngine implements Engine {
 
   formatAsTable(sheet: number, range: Range, style: TableStyle): Promise<void> {
     return invoke("format_as_table", { sheet, range, style });
+  }
+
+  pageSetup(sheet: number): Promise<PageSetup> {
+    return invoke("get_page_setup", { sheet });
+  }
+
+  setPageSetup(sheet: number, setup: PageSetup): Promise<void> {
+    return invoke("set_page_setup", { sheet, setup });
+  }
+
+  async exportPdf(sheet: number): Promise<string | null> {
+    let target = await save({ filters: [{ name: "Documento PDF", extensions: ["pdf"] }], defaultPath: "Planilha.pdf" });
+    if (target === null) return null;
+    if (!target.toLowerCase().endsWith(".pdf")) target += ".pdf";
+    await invoke("export_pdf", { sheet, path: target });
+    return target;
   }
 
   clearCells(sheet: number, range: Range): Promise<void> {
@@ -944,6 +985,20 @@ class PreviewEngine implements Engine {
   async paintCells(): Promise<void> {}
 
   async formatAsTable(): Promise<void> {}
+
+  private setup: PageSetup = { ...DEFAULT_PAGE_SETUP };
+
+  async pageSetup(): Promise<PageSetup> {
+    return { ...this.setup };
+  }
+
+  async setPageSetup(_sheet: number, setup: PageSetup): Promise<void> {
+    this.setup = { ...setup };
+  }
+
+  async exportPdf(): Promise<string | null> {
+    return null;
+  }
 
   async merge(): Promise<void> {}
 

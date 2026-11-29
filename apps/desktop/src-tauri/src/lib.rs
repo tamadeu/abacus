@@ -11,6 +11,7 @@ mod package;
 mod pivot;
 mod pivot_sheet;
 mod pivot_xlsx;
+mod print;
 mod validation;
 
 use std::path::PathBuf;
@@ -331,6 +332,26 @@ fn export_csv(state: State<'_, AppState>, sheet: u32, path: String) -> Result<()
     state.with(|engine| engine.save_csv(sheet, &path))
 }
 
+/// A configuração de página de uma planilha.
+#[tauri::command]
+fn get_page_setup(state: State<'_, AppState>, sheet: u32) -> Result<print::PageSetup, String> {
+    state.with(|engine| Ok(engine.page_setup(sheet)))
+}
+
+/// Define a configuração de página de uma planilha.
+#[tauri::command]
+fn set_page_setup(state: State<'_, AppState>, sheet: u32, setup: print::PageSetup) -> Result<(), String> {
+    state.with(|engine| engine.set_page_setup(sheet, setup))
+}
+
+/// Grava a planilha, paginada como sairia na impressora, em PDF.
+#[tauri::command]
+fn export_pdf(state: State<'_, AppState>, sheet: u32, path: String) -> Result<(), String> {
+    let path = path_with_extension(path, "pdf", "o arquivo precisa terminar em .pdf")?;
+    let pdf = state.with(|engine| engine.print_pdf(sheet))?;
+    std::fs::write(path, pdf).map_err(|e| format!("não foi possível gravar o arquivo: {e}"))
+}
+
 /// Regras de formatação condicional de uma planilha.
 #[tauri::command]
 fn list_cond_rules(state: State<'_, AppState>, sheet: u32) -> Result<Vec<CondRule>, String> {
@@ -582,6 +603,9 @@ pub fn run() {
             startup_file,
             save_file,
             export_csv,
+            get_page_setup,
+            set_page_setup,
+            export_pdf,
             selection_stats,
             jump_cell,
             last_cell

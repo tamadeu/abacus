@@ -1,5 +1,7 @@
 import {
   createEngine,
+  DEFAULT_PAGE_SETUP,
+  type PageSetup,
   type BorderKind,
   type CellView,
   type ChartInfo,
@@ -133,6 +135,7 @@ let pos = newPosition();
 let cells = new Map<string, CellView>();
 /** Áreas mescladas da tela. */
 let merges: Range[] = [];
+let pageSetup: PageSetup = { ...DEFAULT_PAGE_SETUP };
 /** Células que ficam escondidas dentro de uma área mesclada, por "coluna,linha". */
 let covered = new Set<string>();
 /**
@@ -772,6 +775,18 @@ function draw() {
     ctx.setLineDash([]);
   }
 
+  // Área de impressão
+  if (pageSetup.printArea) {
+    const rect = rectOf(pageSetup.printArea);
+    if (rect.width > 0 && rect.height > 0) {
+      ctx.strokeStyle = "#1f2933";
+      ctx.lineWidth = 2;
+      ctx.setLineDash([6, 4]);
+      ctx.strokeRect(rect.left + 0.5, rect.top + 0.5, rect.width, rect.height);
+      ctx.setLineDash([]);
+    }
+  }
+
   // Borda tracejada no intervalo copiado ou recortado
   if (copiedMark?.sheet === sheet) {
     const mark = copiedMark.range;
@@ -1181,6 +1196,7 @@ async function refresh() {
     if (!charts.some((chart) => chart.id === selectedChart)) selectedChart = null;
     cells = new Map(view.cells.map((cell) => [key(cell.col, cell.row), cell]));
     merges = view.merges;
+    pageSetup = await engine.pageSetup(sheet);
     covered = new Set();
     for (const merge of merges) {
       for (let col = merge.col; col < merge.col + merge.cols; col++) {
@@ -3186,6 +3202,7 @@ function selectTab(tab: HTMLElement, focus = false) {
     other.tabIndex = selected ? 0 : -1;
     $(`#panel-${other.dataset.tab}`).hidden = !selected;
   }
+  if (tab.dataset.tab === "layout") syncPageControls();
   if (focus) tab.focus();
 }
 const tabs = [...document.querySelectorAll<HTMLElement>("[data-tab]")];
@@ -3284,3 +3301,51 @@ void (async () => {
   await loadSheets();
   await refresh();
 })();
+
+// Aba Layout da Página.
+const marginsSelect = $<HTMLSelectElement>("#page-margins");
+const orientationSelect = $<HTMLSelectElement>("#page-orientation");
+const paperSelect = $<HTMLSelectElement>("#page-paper");
+const fitBox = $<HTMLInputElement>("#page-fit");
+const gridBox = $<HTMLInputElement>("#page-grid");
+
+function syncPageControls() {
+  marginsSelect.value = pageSetup.margins;
+  orientationSelect.value = pageSetup.orientation;
+  paperSelect.value = pageSetup.paper;
+  fitBox.checked = pageSetup.fitWidth;
+  gridBox.checked = pageSetup.gridlines;
+}
+
+async function changePage(change: Partial<PageSetup>) {
+  try {
+    await engine.setPageSetup(sheet, { ...pageSetup, ...change });
+    markModified();
+    statusEl.textContent = "Pronto";
+  } catch (error) {
+    statusEl.textContent = `Erro na configuração de página: ${error}`;
+  }
+  await refresh();
+  syncPageControls();
+}
+
+marginsSelect.addEventListener("change", () => void changePage({ margins: marginsSelect.value as PageSetup["margins"] }));
+orientationSelect.addEventListener(
+  "change",
+  () => void changePage({ orientation: orientationSelect.value as PageSetup["orientation"] }),
+);
+paperSelect.addEventListener("change", () => void changePage({ paper: paperSelect.value as PageSetup["paper"] }));
+fitBox.addEventListener("change", () => void changePage({ fitWidth: fitBox.checked }));
+gridBox.addEventListener("change", () => void changePage({ gridlines: gridBox.checked }));
+$("#print-area-set").addEventListener("click", () => void changePage({ printArea: selectedRange() }));
+$("#print-area-clear").addEventListener("click", () => void changePage({ printArea: null }));
+$("#export-pdf").addEventListener("click", async () => {
+  if (!(await write())) return;
+  try {
+    const path = await engine.exportPdf(sheet);
+    statusEl.textContent = path ? `PDF gravado em ${path}` : "Pronto";
+  } catch (error) {
+    statusEl.textContent = `Erro ao exportar o PDF: ${error}`;
+  }
+  canvas.focus();
+});

@@ -67,6 +67,7 @@ Projeto no início. O que já funciona:
   horizontal e vertical e formato numérico
   (geral, duas casas, moeda, porcentagem, mais e menos casas decimais), com Ctrl+B, Ctrl+I e Ctrl+U.
   "Formatar como tabela" aplica um de seis estilos (cabeçalho em destaque e linhas alternadas) à seleção ou à tabela em volta da célula ativa; é só formatação, não cria uma tabela do Excel.
+- A aba **Layout da Página** define margens (normal, estreita, larga), orientação, tamanho do papel (A4, Carta, Ofício, A3), área de impressão (tracejada na grade), ajuste à largura e linhas de grade; "Exportar PDF" grava a planilha paginada como sairia na impressora. A configuração vai e volta no .xlsx (`pageSetup`, `pageMargins`, `printOptions` e o nome `_xlnm.Print_Area`).
   O pincel de formatação copia o estilo da célula ativa para a próxima seleção, num passo só do desfazer.
 - Larguras de coluna e alturas de linha: vêm do arquivo, mudam arrastando a
   borda do cabeçalho, e dois cliques na borda ajustam a coluna ao conteúdo.
