@@ -19,8 +19,8 @@ use std::sync::Mutex;
 use charts::{Chart, ChartKind};
 use conditional::CondRule;
 use engine::{
-    Axis, BorderKind, CellPos, ChartView, Direction, Engine, FillAxis, FilterOptions, Range, SheetInfo, Stats,
-    Structure, StyleProperty, View,
+    Axis, BorderKind, CellPos, ChartView, Direction, Engine, FillAxis, FilterOptions, PaintStyle, Range, SheetInfo,
+    Stats, Structure, StyleProperty, View,
 };
 use pivot::Pivot;
 use tauri::{AppHandle, State};
@@ -82,6 +82,12 @@ fn format_cells(
     value: String,
 ) -> Result<(), String> {
     state.with(|engine| engine.format(sheet, range, property, &value))
+}
+
+/// Aplica o estilo de uma célula ao intervalo, num passo só do desfazer.
+#[tauri::command]
+fn paint_cells(state: State<'_, AppState>, sheet: u32, range: Range, style: PaintStyle) -> Result<(), String> {
+    state.with(|engine| engine.paint(sheet, range, &style))
 }
 
 /// Apaga o conteúdo das células do intervalo, mantendo o estilo.
@@ -516,6 +522,7 @@ pub fn run() {
             set_cell,
             get_view,
             format_cells,
+            paint_cells,
             clear_cells,
             merge_cells,
             unmerge_cells,

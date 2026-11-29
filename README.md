@@ -63,9 +63,10 @@ Projeto no início. O que já funciona:
   seleciona a coluna ou a linha inteira, e arrastar além da borda rola a
   planilha.
 - Formatação pela barra de ferramentas: negrito, itálico, sublinhado,
-  tachado, tamanho da fonte, cor do texto, cor de fundo, alinhamento
+  tachado, fonte e tamanho da fonte (escolhidos numa lista ou digitados), cor do texto, cor de fundo, alinhamento
   horizontal e vertical e formato numérico
-  (geral, duas casas, moeda, porcentagem), com Ctrl+B, Ctrl+I e Ctrl+U.
+  (geral, duas casas, moeda, porcentagem, mais e menos casas decimais), com Ctrl+B, Ctrl+I e Ctrl+U.
+  O pincel de formatação copia o estilo da célula ativa para a próxima seleção, num passo só do desfazer.
 - Larguras de coluna e alturas de linha: vêm do arquivo, mudam arrastando a
   borda do cabeçalho, e dois cliques na borda ajustam a coluna ao conteúdo.
 - Células mescladas, bordas e quebra de texto: aparecem como no arquivo e
@@ -117,7 +118,6 @@ Limitações conhecidas:
 - A ajuda das funções (descrição na lista e assinatura com o argumento atual em
   destaque) existe para as 497 funções, inclusive engenharia, banco de dados e títulos.
 - Copiar leva também uma tabela HTML (negrito, cores, alinhamento, bordas), então Word, e-mail e navegadores colam com a formatação; acima de 40 mil células vai só o texto. Colar tabelas de outros programas (Excel, Word, Google Planilhas, navegadores) traz negrito, itálico, sublinhado, tachado, cores e alinhamento; fora de tabelas, e acima de 20 mil células, entra só o texto.
-- O tipo de fonte do arquivo ainda não aparece na grade.
 - Formatação condicional: regras por fórmula, por período e conjuntos de ícones
   continuam no arquivo, mas o Abacus não as desenha nem edita (só exclui as
   que ele não edita); "10 maiores" é só por posição, não por porcentagem.

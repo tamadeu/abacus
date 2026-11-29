@@ -54,6 +54,9 @@ pub struct View {
     pub cells: Vec<CellView>,
     /// Áreas mescladas que aparecem na tela.
     pub merges: Vec<Range>,
+    /// Tamanho (em pontos) e nome da fonte padrão da pasta, base do `size` e do `font` das células.
+    pub base_size: u32,
+    pub base_font: String,
 }
 
 /// Contas sobre as células de uma seleção, para a barra de status.
@@ -178,6 +181,10 @@ pub enum StyleProperty {
     Size,
     /// Alinhamento vertical: `"top"`, `"center"` ou `"bottom"`.
     Valign,
+    /// Nome da fonte.
+    Font,
+    /// Tamanho da fonte, em pontos.
+    Fontsize,
 }
 
 impl StyleProperty {
@@ -195,6 +202,8 @@ impl StyleProperty {
             StyleProperty::Wrap => "alignment.wrap_text",
             StyleProperty::Size => "font.size_delta",
             StyleProperty::Valign => "alignment.vertical",
+            StyleProperty::Font => "font.name",
+            StyleProperty::Fontsize => "font.size",
         }
     }
 }
@@ -236,6 +245,27 @@ pub enum CellKind {
     Error,
 }
 
+/// O estilo de uma célula, para copiar para outras (pincel de formatação).
+#[derive(Debug, Deserialize)]
+pub struct PaintStyle {
+    pub bold: bool,
+    pub italic: bool,
+    pub underline: bool,
+    pub strike: bool,
+    /// `#RRGGBB`; vazio volta à cor padrão.
+    pub color: String,
+    /// `#RRGGBB`; vazio remove o fundo.
+    pub fill: String,
+    pub align: String,
+    pub valign: String,
+    pub wrap: bool,
+    pub num_fmt: String,
+    /// Tamanho em pontos; zero deixa o tamanho como está.
+    pub pt: i32,
+    /// Nome da fonte; vazio deixa a fonte como está.
+    pub font: String,
+}
+
 /// Parte do estilo de uma célula que a grade sabe desenhar.
 #[derive(Debug, Default, PartialEq, Eq, Serialize)]
 pub struct CellStyle {
@@ -257,6 +287,8 @@ pub struct CellStyle {
     pub size: Option<u16>,
     /// O texto quebra em várias linhas dentro da célula.
     pub wrap: bool,
+    /// Nome da fonte, quando difere da padrão da pasta.
+    pub font: Option<String>,
     /// Formato numérico (`#,##0.00`, `0%`…); ausente quando é o geral.
     #[serde(rename = "numFmt")]
     pub num_fmt: Option<String>,
@@ -698,6 +730,16 @@ impl Engine {
             row_heights,
             cells,
             merges,
+            base_size: self.base_font_size() as u32,
+            base_font: self
+                .model
+                .get_model()
+                .workbook
+                .styles
+                .fonts
+                .first()
+                .map(|font| font.name.clone())
+                .unwrap_or_default(),
         })
     }
 
@@ -1359,7 +1401,7 @@ impl Engine {
         };
         // O tamanho é relativo à fonte padrão da pasta, que é 11 num arquivo
         // do Excel e 12 numa pasta nova do IronCalc.
-        let base = self.model.get_model().workbook.styles.fonts.first().map_or(12, |font| font.sz).max(1);
+        let base = self.base_font_size();
         let size = Some((style.font.sz.max(1) * 100 / base).clamp(10, 2000) as u16).filter(|size| *size != 100);
         let cell_style = CellStyle {
             bold: style.font.b,
@@ -1372,6 +1414,9 @@ impl Engine {
             valign,
             size,
             wrap: style.alignment.as_ref().is_some_and(|a| a.wrap_text),
+            font: Some(style.font.name.clone()).filter(|name| {
+                self.model.get_model().workbook.styles.fonts.first().is_none_or(|base| base.name != *name)
+            }),
             num_fmt: Some(style.num_fmt.clone()).filter(|fmt| !fmt.eq_ignore_ascii_case("general")),
             borders: [
                 border(&style.border.top),
@@ -1381,6 +1426,36 @@ impl Engine {
             ],
         };
         (cell_style != CellStyle::default()).then_some(cell_style)
+    }
+
+    /// Tamanho da fonte padrão da pasta: 11 num arquivo do Excel, 12 numa pasta nova do IronCalc.
+    fn base_font_size(&self) -> i32 {
+        self.model.get_model().workbook.styles.fonts.first().map_or(12, |font| font.sz).max(1)
+    }
+
+    /// Aplica de uma vez o estilo de uma célula ao intervalo (o pincel de formatação).
+    pub fn paint(&mut self, sheet: u32, range: Range, style: &PaintStyle) -> Result<(), String> {
+        let area = area(sheet, range)?;
+        let depth = self.model.undo_depth();
+        let mut set = |path: &str, value: &str| self.model.update_range_style(&area, path, value);
+        set("font.b", &style.bold.to_string())?;
+        set("font.i", &style.italic.to_string())?;
+        set("font.u", &style.underline.to_string())?;
+        set("font.strike", &style.strike.to_string())?;
+        set("font.color", &style.color)?;
+        set("fill.color", &style.fill)?;
+        set("alignment.horizontal", &style.align)?;
+        set("alignment.vertical", &style.valign)?;
+        set("alignment.wrap_text", &style.wrap.to_string())?;
+        set("num_fmt", &style.num_fmt)?;
+        if style.pt > 0 {
+            set("font.size", &style.pt.to_string())?;
+        }
+        if !style.font.trim().is_empty() {
+            set("font.name", &style.font)?;
+        }
+        self.model.group_undo_since(depth);
+        Ok(())
     }
 
     /// Desfaz a última edição, se houver.
@@ -3347,5 +3422,45 @@ mod tests {
         let cell = e.view_of_cell(0, 0, 0).unwrap().unwrap();
         assert_eq!(cell.input, "a");
         assert_eq!(cell.style, None);
+    }
+
+    #[test]
+    fn font_and_size_are_set_and_painted_in_one_undo_step() {
+        let mut e = Engine::new().unwrap();
+        e.set_cell(0, 0, 0, "a").unwrap();
+        e.set_cell(0, 1, 0, "b").unwrap();
+        let one = Range { col: 0, row: 0, cols: 1, rows: 1 };
+        e.format(0, one, StyleProperty::Font, "Georgia").unwrap();
+        e.format(0, one, StyleProperty::Fontsize, "20").unwrap();
+        e.format(0, one, StyleProperty::Bold, "true").unwrap();
+        let source = e.view_of_cell(0, 0, 0).unwrap().unwrap().style.unwrap();
+        assert_eq!(source.font.as_deref(), Some("Georgia"));
+        assert!(source.size.is_some_and(|size| size > 100));
+
+        let paint = PaintStyle {
+            bold: true,
+            italic: false,
+            underline: false,
+            strike: false,
+            color: "#ff0000".into(),
+            fill: String::new(),
+            align: "center".into(),
+            valign: "bottom".into(),
+            wrap: false,
+            num_fmt: "0.00".into(),
+            pt: 20,
+            font: "Georgia".into(),
+        };
+        let depth = e.model.undo_depth();
+        e.paint(0, Range { col: 1, row: 0, cols: 1, rows: 1 }, &paint).unwrap();
+        let target = e.view_of_cell(0, 1, 0).unwrap().unwrap().style.unwrap();
+        assert!(target.bold);
+        assert_eq!(target.font.as_deref(), Some("Georgia"));
+        assert_eq!(target.color.as_deref(), Some("#ff0000"));
+        assert_eq!(target.align, Some(Align::Center));
+        assert_eq!(target.num_fmt.as_deref(), Some("0.00"));
+        e.undo().unwrap();
+        assert_eq!(e.model.undo_depth(), depth);
+        assert_eq!(e.view_of_cell(0, 1, 0).unwrap().unwrap().style, None);
     }
 }

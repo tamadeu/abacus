@@ -20,6 +20,8 @@ export interface CellStyle {
   size: number | null;
   /** O texto quebra em várias linhas dentro da célula. */
   wrap: boolean;
+  /** Nome da fonte, quando difere da padrão da pasta. */
+  font: string | null;
   /** Formato numérico (`#,##0.00`…); `null` é o geral. */
   numFmt: string | null;
   /** Bordas da célula, na ordem: cima, direita, baixo, esquerda. */
@@ -280,6 +282,9 @@ export type Direction = "left" | "right" | "up" | "down";
 export type SaveChoice = "save" | "discard" | "cancel";
 
 export interface View {
+  /** Tamanho (em pontos) e nome da fonte padrão da pasta. */
+  baseSize: number;
+  baseFont: string;
   /** Quantas colunas, a partir da primeira da planilha, ficam congeladas à esquerda. */
   frozenCols: number;
   /** Quantas linhas ficam congeladas no topo. */
@@ -351,7 +356,25 @@ export type StyleProperty =
   | "format"
   | "wrap"
   | "size"
-  | "valign";
+  | "valign"
+  | "font"
+  | "fontsize";
+
+/** O estilo de uma célula, para aplicar a outras (pincel de formatação). */
+export interface PaintStyle {
+  bold: boolean;
+  italic: boolean;
+  underline: boolean;
+  strike: boolean;
+  color: string;
+  fill: string;
+  align: string;
+  valign: string;
+  wrap: boolean;
+  numFmt: string;
+  pt: number;
+  font: string;
+}
 
 /** Uma planilha visível da pasta de trabalho. */
 export interface SheetInfo {
@@ -424,6 +447,8 @@ export interface Engine {
   view(sheet: number, firstCol: number, firstRow: number, width: number, height: number): Promise<View>;
   /** Altera uma propriedade de estilo nas células do intervalo. */
   format(sheet: number, range: Range, property: StyleProperty, value: string): Promise<void>;
+  /** Aplica o estilo de uma célula ao intervalo, num passo só do desfazer. */
+  paintCells(sheet: number, range: Range, style: PaintStyle): Promise<void>;
   /** Apaga o conteúdo das células do intervalo, mantendo o estilo. */
   clearCells(sheet: number, range: Range): Promise<void>;
   /** Mescla o intervalo numa célula só, centralizada. */
@@ -617,6 +642,10 @@ class TauriEngine implements Engine {
 
   format(sheet: number, range: Range, property: StyleProperty, value: string): Promise<void> {
     return invoke("format_cells", { sheet, range, property, value });
+  }
+
+  paintCells(sheet: number, range: Range, style: PaintStyle): Promise<void> {
+    return invoke("paint_cells", { sheet, range, style: { ...style, num_fmt: style.numFmt } });
   }
 
   clearCells(sheet: number, range: Range): Promise<void> {
@@ -891,10 +920,14 @@ class PreviewEngine implements Engine {
       rowHeights: new Array<number>(rows).fill(25),
       cells: this.inRange(sheet, range).map(([, cell]) => cell),
       merges: [],
+      baseSize: 12,
+      baseFont: "Calibri",
     };
   }
 
   async format(): Promise<void> {}
+
+  async paintCells(): Promise<void> {}
 
   async merge(): Promise<void> {}
 

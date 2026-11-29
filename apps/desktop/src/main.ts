@@ -6,6 +6,7 @@ import {
   type ChartKind,
   type Direction,
   type FilterOptions,
+  type PaintStyle,
   type Validation,
   type Range,
   type SheetInfo,
@@ -94,6 +95,8 @@ const statsEl = $("#stats");
 const docName = $("#doc-name");
 const docState = $("#doc-state");
 const sheetTabs = $("#sheet-tabs");
+const fontName = $<HTMLInputElement>("#font-name");
+const fontSize = $<HTMLInputElement>("#font-size");
 const textColor = $<HTMLInputElement>("#text-color");
 const fillColor = $<HTMLInputElement>("#fill-color");
 
@@ -356,8 +359,15 @@ function gripAt(px: number, py: number): Grip | null {
 const fontScale = (cell: CellView) => (cell.style?.size ?? 100) / 100;
 
 /** Fonte usada para desenhar o texto de uma célula. */
-const cellFont = (cell: CellView) =>
-  `${cell.style?.italic ? "italic " : ""}${cell.style?.bold ? "700 " : ""}${Math.round(140 * fontScale(cell)) / 10}px ${FONT}`;
+const cellFont = (cell: CellView) => {
+  const family = cell.style?.font ? `"${cell.style.font.replace(/["\\]/g, "")}", ${FONT}` : FONT;
+  return `${cell.style?.italic ? "italic " : ""}${cell.style?.bold ? "700 " : ""}${Math.round(140 * fontScale(cell)) / 10}px ${family}`;
+};
+
+/** Fonte e tamanho padrão da pasta, para mostrar o que a célula usa quando não há estilo. */
+let baseFont = { name: "Calibri", size: 12 };
+/** Tamanho da fonte da célula, em pontos. */
+const pointSize = (cell?: CellView) => Math.round((baseFont.size * (cell?.style?.size ?? 100)) / 100);
 
 /** Retângulo de um intervalo na tela, limitado à área visível. */
 function rectOf(range: Range) {
@@ -1130,6 +1140,9 @@ function syncToolbar() {
   }
   textColor.value = style?.color?.toLowerCase() ?? COLORS.ink;
   fillColor.value = style?.fill?.toLowerCase() ?? "#ffffff";
+  // Quem está digitando num dos campos não deve ter o texto trocado.
+  if (document.activeElement !== fontName) fontName.value = style?.font ?? baseFont.name;
+  if (document.activeElement !== fontSize) fontSize.value = String(pointSize(cells.get(key(pos.anchor.col, pos.anchor.row))));
 }
 
 /** Atualiza o nome do arquivo e o estado de gravação no cabeçalho. */
@@ -1153,6 +1166,7 @@ async function refresh() {
     const view = await engine.view(sheet, pos.origin.col, pos.origin.row, width, height);
     colWidths = view.colWidths;
     rowHeights = view.rowHeights;
+    baseFont = { name: view.baseFont, size: view.baseSize };
     frozen = { cols: view.frozenCols, rows: view.frozenRows };
     // A parte que rola nunca começa dentro da congelada.
     pos.origin.col = Math.max(pos.origin.col, frozen.cols);
@@ -2505,6 +2519,7 @@ const endDrag = () => {
     const chart = charts.find((one) => one.id === drag.id);
     if (chart && drag.moved) void saveChart(chart);
   }
+  if (painter && (dragging || headerDrag)) void applyPainter(painter);
   dragging = false;
   headerDrag = null;
   if (resizing) {
@@ -2903,7 +2918,10 @@ document.addEventListener("click", (event) => {
   if (!libraryMenu.contains(event.target as Node)) closeLibrary();
 });
 document.addEventListener("keydown", (event) => {
-  if (event.key === "Escape") closeLibrary();
+  if (event.key === "Escape") {
+    closeLibrary();
+    if (painter) setPainter(null);
+  }
 });
 
 $("#insert-function").addEventListener("click", () => {
@@ -2913,6 +2931,77 @@ $("#insert-function").addEventListener("click", () => {
 textColor.addEventListener("change", () => void format("color", textColor.value));
 fillColor.addEventListener("change", () => void format("fill", fillColor.value));
 $("#no-fill").addEventListener("click", () => void format("fill", ""));
+
+fontName.addEventListener("change", () => {
+  const name = fontName.value.trim();
+  if (name !== "") void format("font", name);
+});
+fontSize.addEventListener("change", () => {
+  const points = Math.round(Number(fontSize.value.replace(",", ".")));
+  if (!Number.isFinite(points) || points < 1 || points > 400) {
+    syncToolbar();
+    return;
+  }
+  const cell = { ...pos.anchor };
+  void format("fontsize", String(points)).then(() => fitRow(cell));
+});
+for (const input of [fontName, fontSize]) {
+  input.addEventListener("keydown", (event) => {
+    if (event.key === "Enter") {
+      input.dispatchEvent(new Event("change"));
+      canvas.focus();
+    } else if (event.key === "Escape") {
+      canvas.focus();
+      syncToolbar();
+    }
+  });
+  input.addEventListener("focus", () => input.select());
+}
+
+// Pincel de formatação: leva o estilo da célula ativa para a próxima seleção.
+let painter: PaintStyle | null = null;
+const painterButton = $("#painter");
+function setPainter(style: PaintStyle | null) {
+  painter = style;
+  painterButton.setAttribute("aria-pressed", String(style !== null));
+  canvas.style.cursor = style ? "copy" : "";
+}
+painterButton.addEventListener("click", () => {
+  if (!engine.formatting) return;
+  if (painter) return setPainter(null);
+  const cell = cells.get(key(pos.anchor.col, pos.anchor.row));
+  const style = cell?.style;
+  setPainter({
+    bold: style?.bold ?? false,
+    italic: style?.italic ?? false,
+    underline: style?.underline ?? false,
+    strike: style?.strike ?? false,
+    color: style?.color ?? "",
+    fill: style?.fill ?? "",
+    align: style?.align ?? "general",
+    valign: style?.valign ?? "bottom",
+    wrap: style?.wrap ?? false,
+    numFmt: style?.numFmt ?? "General",
+    pt: pointSize(cell),
+    font: style?.font ?? baseFont.name,
+  });
+  canvas.focus();
+});
+async function applyPainter(style: PaintStyle) {
+  setPainter(null);
+  if (!(await write())) return;
+  const target = selectedRange();
+  try {
+    await engine.paintCells(sheet, target, style);
+    statusEl.textContent = "Pronto";
+    markModified();
+  } catch (error) {
+    statusEl.textContent = `Erro ao copiar a formatação: ${error}`;
+  }
+  await refresh();
+  // Uma fonte maior pode pedir linhas mais altas, como no Excel.
+  if (target.rows <= 100) for (let row = target.row; row < target.row + target.rows; row++) await fitRow({ col: target.col, row });
+}
 
 for (const button of document.querySelectorAll<HTMLElement>("[data-size]")) {
   button.addEventListener("click", () => {
