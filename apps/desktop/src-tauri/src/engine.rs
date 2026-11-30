@@ -345,24 +345,24 @@ pub struct SheetInfo {
 }
 
 /// O que foi copiado ou recortado por último dentro do Abacus.
-struct Copied {
-    sheet: u32,
+pub(crate) struct Copied {
+    pub(crate) sheet: u32,
     /// Intervalo de origem, no formato do IronCalc: linhas e colunas a
     /// partir de um, (primeira linha, primeira coluna, última linha, última coluna).
-    range: (i32, i32, i32, i32),
+    pub(crate) range: (i32, i32, i32, i32),
     /// Conteúdo e estilo de cada célula.
-    data: ClipboardData,
+    pub(crate) data: ClipboardData,
     /// O mesmo conteúdo como texto separado por tabulações, que é o que vai
     /// para a área de transferência do sistema.
-    text: String,
+    pub(crate) text: String,
     /// Veio de um recortar: colar apaga a origem.
-    cut: bool,
+    pub(crate) cut: bool,
 }
 
 /// A pasta de trabalho aberta.
 pub struct Engine {
     pub(crate) model: UserModel<'static>,
-    copied: Option<Copied>,
+    pub(crate) copied: Option<Copied>,
     /// Gráficos de todas as planilhas; o motor não os conhece.
     pub(crate) charts: Vec<Chart>,
     /// Regras de validação de dados; o motor não as conhece.
@@ -2535,6 +2535,120 @@ mod tests {
         assert_eq!(shown(&e, 1, 0), "30");
         e.set_cell(0, 1, 1, "=AGREGAR(9;4;A1:A3)").unwrap();
         assert_eq!(shown(&e, 1, 1), "#DIV/0!");
+    }
+
+    fn special(what: crate::special::PasteWhat, op: crate::special::PasteOp) -> crate::special::PasteSpecial {
+        crate::special::PasteSpecial { what, op, skip_blanks: false, transpose: false }
+    }
+
+    #[test]
+    fn paste_special_values_formats_operations_and_transpose() {
+        use crate::special::{PasteOp, PasteWhat};
+        let mut e = engine(&[(0, 0, "10"), (0, 1, "=A1*2"), (1, 0, "5"), (1, 1, "7")]);
+        e.format(0, range(0, 1, 1, 1), StyleProperty::Bold, "true").unwrap();
+        e.copy(0, range(0, 0, 2, 2), false).unwrap();
+        // Valores: a fórmula vira número e a formatação não vai.
+        e.paste_special(0, 4, 0, special(PasteWhat::Values, PasteOp::None)).unwrap();
+        assert_eq!(cell(&e, 4, 1).unwrap().input, "20");
+        assert!(!cell(&e, 4, 1).unwrap().style.is_some_and(|s| s.bold));
+        // Valores e formatos.
+        e.paste_special(0, 4, 3, special(PasteWhat::ValuesAndFormats, PasteOp::None)).unwrap();
+        assert_eq!(cell(&e, 4, 4).unwrap().input, "20");
+        assert!(cell(&e, 4, 4).unwrap().style.is_some_and(|s| s.bold));
+        // Só formatos: o conteúdo do destino fica.
+        e.set_cell(0, 4, 6, "x").unwrap();
+        e.paste_special(0, 4, 6, special(PasteWhat::Formats, PasteOp::None)).unwrap();
+        assert_eq!(cell(&e, 4, 6).unwrap().input, "x");
+        assert_eq!(cell(&e, 4, 7).unwrap().input, "");
+        assert!(cell(&e, 4, 7).unwrap().style.is_some_and(|s| s.bold));
+        // Operações: soma ao destino (número) e embrulha fórmulas.
+        e.set_cell(0, 6, 0, "100").unwrap();
+        e.set_cell(0, 6, 1, "=A1").unwrap();
+        e.paste_special(0, 6, 0, special(PasteWhat::All, PasteOp::Add)).unwrap();
+        assert_eq!(shown(&e, 6, 0), "110");
+        assert_eq!(shown(&e, 6, 1), "30");
+        e.paste_special(0, 6, 0, special(PasteWhat::All, PasteOp::Divide)).unwrap();
+        assert_eq!(shown(&e, 6, 0), "11");
+        // Transpor: 2 colunas × 2 linhas.
+        let mut t = special(PasteWhat::All, PasteOp::None);
+        t.transpose = true;
+        let at = e.paste_special(0, 10, 0, t).unwrap();
+        assert_eq!((at.cols, at.rows), (2, 2));
+        assert_eq!(shown(&e, 10, 0), "10");
+        assert_eq!(shown(&e, 11, 0), "20");
+        assert_eq!(shown(&e, 10, 1), "5");
+        // Ignorar vazias: o destino não é apagado.
+        let mut e2 = engine(&[(0, 0, "1"), (2, 0, "9"), (3, 0, "keep")]);
+        e2.copy(0, range(0, 0, 2, 1), false).unwrap();
+        let mut skip = special(PasteWhat::Values, PasteOp::None);
+        skip.skip_blanks = true;
+        e2.paste_special(0, 3, 0, skip).unwrap();
+        assert_eq!(shown(&e2, 3, 0), "1");
+        assert_eq!(shown(&e2, 4, 0), "");
+        // Tudo num passo do desfazer.
+        e.undo().unwrap();
+        assert_eq!(shown(&e, 10, 0), "");
+        assert!(e2.paste_special(0, 0, 0, special(PasteWhat::All, PasteOp::None)).is_ok());
+        assert!(Engine::new().unwrap().paste_special(0, 0, 0, special(PasteWhat::All, PasteOp::None)).is_err());
+    }
+
+    #[test]
+    fn text_to_columns_splits_by_delimiter_or_position() {
+        use crate::special::Split;
+        let mut e = engine(&[(0, 0, "Ana;30;SP"), (0, 1, "\"Silva; J\";41;RJ"), (0, 2, "Bia;;MG")]);
+        let done =
+            e.text_to_columns(0, range(0, 0, 1, 3), &Split::Delimited { chars: ";".into(), merge: false }).unwrap();
+        assert_eq!(done.cols, 3);
+        assert_eq!(shown(&e, 0, 0), "Ana");
+        assert_eq!(shown(&e, 1, 0), "30");
+        assert_eq!(shown(&e, 0, 1), "Silva; J");
+        assert_eq!(shown(&e, 2, 1), "RJ");
+        assert_eq!(shown(&e, 1, 2), "");
+        // Por posição.
+        let mut e = engine(&[(0, 0, "AB12CD"), (0, 1, "XY34ZW")]);
+        e.text_to_columns(0, range(0, 0, 1, 2), &Split::Fixed { at: vec![2, 4] }).unwrap();
+        assert_eq!(shown(&e, 0, 1), "XY");
+        assert_eq!(shown(&e, 1, 1), "34");
+        assert_eq!(shown(&e, 2, 1), "ZW");
+        // Separadores seguidos contam como um.
+        let mut e = engine(&[(0, 0, "a  b   c")]);
+        e.text_to_columns(0, range(0, 0, 1, 1), &Split::Delimited { chars: " ".into(), merge: true }).unwrap();
+        assert_eq!(shown(&e, 2, 0), "c");
+        assert!(e.text_to_columns(0, range(0, 0, 2, 1), &Split::Fixed { at: vec![1] }).is_err());
+        e.undo().unwrap();
+        assert_eq!(shown(&e, 0, 0), "a  b   c");
+    }
+
+    #[test]
+    fn remove_duplicates_keeps_the_first_of_each() {
+        let mut e = engine(&[
+            (0, 0, "Nome"),
+            (1, 0, "Cidade"),
+            (0, 1, "Ana"),
+            (1, 1, "SP"),
+            (0, 2, "ana"),
+            (1, 2, "SP"),
+            (0, 3, "Bia"),
+            (1, 3, "SP"),
+            (0, 4, "Ana"),
+            (1, 4, "RJ"),
+            (0, 5, "Bia"),
+            (1, 5, "SP"),
+        ]);
+        let (removed, left) = e.remove_duplicates(0, range(0, 0, 2, 6), &[], true).unwrap();
+        assert_eq!((removed, left), (2, 3));
+        assert_eq!(shown(&e, 0, 0), "Nome");
+        assert_eq!(shown(&e, 0, 3), "Ana");
+        assert_eq!(shown(&e, 1, 3), "RJ");
+        assert_eq!(shown(&e, 0, 4), "");
+        // Só pela primeira coluna.
+        let (removed, left) = e.remove_duplicates(0, range(0, 0, 2, 4), &[0], true).unwrap();
+        assert_eq!((removed, left), (1, 2));
+        assert_eq!(shown(&e, 0, 3), "");
+        e.undo().unwrap();
+        assert_eq!(shown(&e, 0, 3), "Ana");
+        assert_eq!(shown(&e, 1, 3), "RJ");
+        assert!(e.remove_duplicates(0, range(0, 0, 2, 1), &[], true).is_err());
     }
 
     #[test]

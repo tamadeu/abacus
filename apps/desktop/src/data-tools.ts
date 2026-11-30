@@ -1,0 +1,375 @@
+import type { Engine, PasteSpecialOptions, Range, SplitText } from "./engine";
+
+interface Deps {
+  engine: Engine;
+  sheet: () => number;
+  selection: () => Range;
+  /** O texto da célula (para os títulos das colunas). */
+  textAt: (col: number, row: number) => string;
+  /** Salva o que está em edição; `false` se não pôde. */
+  flush: () => Promise<boolean>;
+  /** Marca o arquivo como alterado e redesenha. */
+  changed: () => Promise<void>;
+  /** Seleciona um intervalo na grade. */
+  select: (range: Range) => void;
+  status: (text: string) => void;
+}
+
+const colName = (col: number): string => {
+  let n = col;
+  let out = "";
+  do {
+    out = String.fromCharCode(65 + (n % 26)) + out;
+    n = Math.floor(n / 26) - 1;
+  } while (n >= 0);
+  return out;
+};
+
+type Field = { label: string; input: HTMLInputElement };
+
+/** Caixas de diálogo das ferramentas de dados: Colar especial, Texto para colunas, Remover duplicatas. */
+export function setupDataTools(deps: Deps) {
+  const el = <K extends keyof HTMLElementTagNameMap>(
+    tag: K,
+    cls = "",
+    text = "",
+  ) => {
+    const node = document.createElement(tag);
+    if (cls) node.className = cls;
+    if (text) node.textContent = text;
+    return node;
+  };
+
+  let counter = 0;
+  const choice = (
+    name: string,
+    type: "radio" | "checkbox",
+    label: string,
+    value: string,
+    checked = false,
+  ): Field => {
+    const row = el("label", "dlg-choice");
+    const input = el("input");
+    input.type = type;
+    input.name = name;
+    input.value = value;
+    input.checked = checked;
+    row.append(input, el("span", "", label));
+    return { label, input: Object.assign(input, { row }) as HTMLInputElement };
+  };
+  const rowOf = (field: Field) =>
+    (field.input as HTMLInputElement & { row: HTMLElement }).row;
+
+  /** Abre a caixa e devolve o botão OK (já ligado) e o corpo, para o chamador montar. */
+  function open(
+    title: string,
+    build: (
+      body: HTMLElement,
+      error: (text: string) => void,
+    ) => () => Promise<boolean>,
+    done: () => void | Promise<void>,
+  ) {
+    const dialog = el("dialog", "dlg");
+    const head = el("h3", "", title);
+    const body = el("div", "dlg-body");
+    const message = el("p", "dlg-error");
+    message.hidden = true;
+    const ok = el("button", "dlg-ok", "OK");
+    ok.type = "button";
+    const cancel = el("button", "", "Cancelar");
+    cancel.type = "button";
+    const foot = el("div", "dlg-foot");
+    foot.append(cancel, ok);
+    dialog.append(head, body, message, foot);
+    document.body.append(dialog);
+    const run = build(body, (text) => {
+      message.textContent = text;
+      message.hidden = text === "";
+    });
+    const close = () => {
+      dialog.close();
+      dialog.remove();
+    };
+    cancel.addEventListener("click", close);
+    dialog.addEventListener("cancel", () => dialog.remove());
+    ok.addEventListener("click", async () => {
+      ok.disabled = true;
+      try {
+        if (await run()) {
+          close();
+          await done();
+        }
+      } catch (error) {
+        message.textContent = String(error);
+        message.hidden = false;
+      }
+      ok.disabled = false;
+    });
+    dialog.showModal();
+  }
+
+  const group = (
+    body: HTMLElement,
+    title: string,
+    ...fields: (Field | HTMLElement)[]
+  ) => {
+    const box = el("fieldset", "dlg-group");
+    box.append(el("legend", "", title));
+    for (const field of fields)
+      box.append("input" in field ? rowOf(field) : field);
+    body.append(box);
+  };
+
+  // -- Colar especial ---------------------------------------------------------
+
+  async function pasteSpecial(col: number, row: number): Promise<Range | null> {
+    if (!(await deps.flush())) return null;
+    return new Promise((resolve) => {
+      let result: Range | null = null;
+      const id = `ps${counter++}`;
+      open(
+        "Colar especial",
+        (body, error) => {
+          const what = [
+            choice(`${id}-what`, "radio", "Tudo", "all", true),
+            choice(`${id}-what`, "radio", "Valores", "values"),
+            choice(
+              `${id}-what`,
+              "radio",
+              "Valores e formatos",
+              "valuesAndFormats",
+            ),
+            choice(`${id}-what`, "radio", "Formatos", "formats"),
+          ];
+          const op = [
+            choice(`${id}-op`, "radio", "Nenhuma", "none", true),
+            choice(`${id}-op`, "radio", "Adicionar", "add"),
+            choice(`${id}-op`, "radio", "Subtrair", "subtract"),
+            choice(`${id}-op`, "radio", "Multiplicar", "multiply"),
+            choice(`${id}-op`, "radio", "Dividir", "divide"),
+          ];
+          const skip = choice(
+            `${id}-skip`,
+            "checkbox",
+            "Ignorar células em branco",
+            "skip",
+          );
+          const transpose = choice(
+            `${id}-t`,
+            "checkbox",
+            "Transpor (linhas viram colunas)",
+            "t",
+          );
+          group(body, "Colar", ...what);
+          group(body, "Operação", ...op);
+          group(body, "Opções", skip, transpose);
+          return async () => {
+            const pick = (list: Field[]) =>
+              list.find((f) => f.input.checked)?.input.value ?? "";
+            const options: PasteSpecialOptions = {
+              what: pick(what) as PasteSpecialOptions["what"],
+              op: pick(op) as PasteSpecialOptions["op"],
+              skipBlanks: skip.input.checked,
+              transpose: transpose.input.checked,
+            };
+            try {
+              result = await deps.engine.pasteSpecial(
+                deps.sheet(),
+                col,
+                row,
+                options,
+              );
+            } catch (e) {
+              error(String(e));
+              return false;
+            }
+            return true;
+          };
+        },
+        async () => {
+          if (result) {
+            deps.select(result);
+            await deps.changed();
+          }
+          resolve(result);
+        },
+      );
+    });
+  }
+
+  // -- Texto para colunas -----------------------------------------------------
+
+  function textToColumns() {
+    const range = deps.selection();
+    if (range.cols !== 1) {
+      deps.status("Selecione uma só coluna para dividir");
+      return;
+    }
+    const id = `tc${counter++}`;
+    let applied: Range | null = null;
+    open(
+      "Texto para colunas",
+      (body, error) => {
+        const delimited = choice(
+          `${id}-kind`,
+          "radio",
+          "Delimitado (separadores)",
+          "delimited",
+          true,
+        );
+        const fixed = choice(`${id}-kind`, "radio", "Largura fixa", "fixed");
+        group(body, "Dividir por", delimited, fixed);
+        const tab = choice(`${id}-sep`, "checkbox", "Tabulação", "\t");
+        const semi = choice(
+          `${id}-sep`,
+          "checkbox",
+          "Ponto e vírgula",
+          ";",
+          true,
+        );
+        const comma = choice(`${id}-sep`, "checkbox", "Vírgula", ",");
+        const space = choice(`${id}-sep`, "checkbox", "Espaço", " ");
+        const other = choice(`${id}-sep`, "checkbox", "Outro:", "");
+        const otherText = el("input", "dlg-short");
+        otherText.type = "text";
+        otherText.maxLength = 3;
+        rowOf(other).append(otherText);
+        const merge = choice(
+          `${id}-merge`,
+          "checkbox",
+          "Tratar separadores seguidos como um só",
+          "m",
+        );
+        group(body, "Separadores", tab, semi, comma, space, other, merge);
+        const positions = el("input", "dlg-wide");
+        positions.type = "text";
+        positions.placeholder = "Posições onde começa cada coluna, ex.: 4, 10";
+        group(body, "Largura fixa", positions);
+        return async () => {
+          let split: SplitText;
+          if (fixed.input.checked) {
+            const at = positions.value
+              .split(/[\s,;]+/)
+              .filter(Boolean)
+              .map(Number);
+            if (
+              at.length === 0 ||
+              at.some((n) => !Number.isInteger(n) || n < 1)
+            ) {
+              error("Digite as posições como números inteiros, ex.: 4, 10");
+              return false;
+            }
+            split = { kind: "fixed", at };
+          } else {
+            const chars = [tab, semi, comma, space]
+              .filter((f) => f.input.checked)
+              .map((f) => f.input.value)
+              .join("")
+              .concat(other.input.checked ? otherText.value : "");
+            if (!chars) {
+              error("Escolha pelo menos um separador");
+              return false;
+            }
+            split = { kind: "delimited", chars, merge: merge.input.checked };
+          }
+          if (!(await deps.flush())) return false;
+          try {
+            applied = await deps.engine.textToColumns(
+              deps.sheet(),
+              range,
+              split,
+            );
+          } catch (e) {
+            error(String(e));
+            return false;
+          }
+          return true;
+        };
+      },
+      async () => {
+        if (!applied) return;
+        deps.select(applied);
+        deps.status("Texto dividido em colunas");
+        await deps.changed();
+      },
+    );
+  }
+
+  // -- Remover duplicatas -----------------------------------------------------
+
+  function removeDuplicates() {
+    const range = deps.selection();
+    if (range.rows < 2) {
+      deps.status("Selecione os dados, com pelo menos duas linhas");
+      return;
+    }
+    const id = `rd${counter++}`;
+    let outcome: [number, number] | null = null;
+    open(
+      "Remover duplicatas",
+      (body, error) => {
+        const header = choice(
+          `${id}-h`,
+          "checkbox",
+          "Meus dados têm cabeçalho",
+          "h",
+          true,
+        );
+        group(body, "Linhas", header);
+        const columns: Field[] = [];
+        const list = el("div", "dlg-columns");
+        const titles = () => {
+          for (let i = 0; i < columns.length; i++) {
+            const text = header.input.checked
+              ? deps.textAt(range.col + i, range.row).trim()
+              : "";
+            const name = text || `Coluna ${colName(range.col + i)}`;
+            columns[i].input.nextElementSibling!.textContent = name;
+          }
+        };
+        for (let i = 0; i < range.cols; i++) {
+          const field = choice(`${id}-c`, "checkbox", "", String(i), true);
+          columns.push(field);
+          list.append(rowOf(field));
+        }
+        titles();
+        header.input.addEventListener("change", titles);
+        group(body, "Colunas que definem a duplicata", list);
+        return async () => {
+          const chosen = columns
+            .filter((f) => f.input.checked)
+            .map((f) => Number(f.input.value));
+          if (chosen.length === 0) {
+            error("Escolha pelo menos uma coluna");
+            return false;
+          }
+          if (!(await deps.flush())) return false;
+          try {
+            outcome = await deps.engine.removeDuplicates(
+              deps.sheet(),
+              range,
+              chosen,
+              header.input.checked,
+            );
+          } catch (e) {
+            error(String(e));
+            return false;
+          }
+          return true;
+        };
+      },
+      async () => {
+        if (!outcome) return;
+        const [removed, left] = outcome;
+        deps.status(
+          removed === 0
+            ? "Nenhum valor duplicado encontrado"
+            : `${removed} valores duplicados removidos; ${left} valores únicos permanecem`,
+        );
+        if (removed > 0) await deps.changed();
+      },
+    );
+  }
+
+  return { pasteSpecial, textToColumns, removeDuplicates };
+}

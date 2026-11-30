@@ -20,7 +20,7 @@ const PART: &str = "docProps/abacus-pivots.xml";
 /// Registros que "detalhar" abre, no máximo.
 const MAX_DETAIL_ROWS: usize = 50_000;
 
-fn input_number(n: f64) -> String {
+pub(crate) fn input_number(n: f64) -> String {
     let text = if n.fract() == 0.0 && n.abs() < 1e15 {
         format!("{}", n as i64)
     } else if n.abs() >= 1e-6 && n.abs() < 1e15 {

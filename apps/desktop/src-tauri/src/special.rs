@@ -1,0 +1,367 @@
+//! Ferramentas de dados do dia a dia: colar especial, texto para colunas e
+//! remover duplicatas.
+
+use std::collections::HashSet;
+
+use ironcalc::base::cell::CellValue;
+use serde::Deserialize;
+
+use crate::engine::{Engine, Range, area, to_ironcalc};
+use crate::pivot_sheet::input_number;
+
+/// O que colar.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum PasteWhat {
+    /// Conteúdo e formatação, como o Ctrl+V.
+    All,
+    /// Só os valores (fórmulas viram o resultado).
+    Values,
+    /// Valores e formatação.
+    ValuesAndFormats,
+    /// Só a formatação; o conteúdo do destino não muda.
+    Formats,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum PasteOp {
+    None,
+    Add,
+    Subtract,
+    Multiply,
+    Divide,
+}
+
+#[derive(Debug, Clone, Copy, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PasteSpecial {
+    pub what: PasteWhat,
+    pub op: PasteOp,
+    #[serde(default)]
+    pub skip_blanks: bool,
+    #[serde(default)]
+    pub transpose: bool,
+}
+
+/// Como o texto da coluna se divide.
+#[derive(Debug, Clone, Deserialize)]
+#[serde(rename_all = "camelCase", tag = "kind")]
+pub enum Split {
+    /// Por separadores: cada caractere de `chars` separa; `merge` trata vários seguidos como um.
+    Delimited {
+        chars: String,
+        #[serde(default)]
+        merge: bool,
+    },
+    /// Por posições (a partir de zero) onde começa cada coluna nova.
+    Fixed { at: Vec<usize> },
+}
+
+/// O valor de uma célula como texto de entrada (número com vírgula decimal).
+fn value_input(value: &CellValue) -> String {
+    match value {
+        CellValue::None => String::new(),
+        CellValue::Number(n) => input_number(*n),
+        CellValue::Boolean(true) => "=VERDADEIRO".into(),
+        CellValue::Boolean(false) => "=FALSO".into(),
+        CellValue::String(text) => {
+            if text.starts_with('=') || text.starts_with('\'') {
+                format!("'{text}")
+            } else {
+                text.clone()
+            }
+        }
+    }
+}
+
+/// Parte um texto por separadores, respeitando aspas.
+pub(crate) fn split_delimited(text: &str, chars: &str, merge: bool) -> Vec<String> {
+    let mut out = Vec::new();
+    let mut current = String::new();
+    let mut quoted = false;
+    let mut previous_was_separator = false;
+    let mut it = text.chars().peekable();
+    while let Some(c) = it.next() {
+        if c == '"' {
+            if quoted && it.peek() == Some(&'"') {
+                current.push('"');
+                it.next();
+            } else {
+                quoted = !quoted;
+            }
+            previous_was_separator = false;
+        } else if !quoted && chars.contains(c) {
+            if !(merge && previous_was_separator) {
+                out.push(std::mem::take(&mut current));
+            }
+            previous_was_separator = true;
+        } else {
+            current.push(c);
+            previous_was_separator = false;
+        }
+    }
+    out.push(current);
+    out
+}
+
+fn split_fixed(text: &str, at: &[usize]) -> Vec<String> {
+    let chars: Vec<char> = text.chars().collect();
+    let mut cuts: Vec<usize> = at.iter().copied().filter(|&n| n > 0 && n < chars.len()).collect();
+    cuts.sort_unstable();
+    cuts.dedup();
+    let mut out = Vec::new();
+    let mut start = 0;
+    for cut in cuts {
+        out.push(chars[start..cut].iter().collect::<String>().trim().to_string());
+        start = cut;
+    }
+    out.push(chars[start..].iter().collect::<String>().trim().to_string());
+    out
+}
+
+impl Engine {
+    /// Cola o que foi copiado por último no Abacus, com as opções do "Colar especial".
+    /// Devolve o intervalo que mudou.
+    pub fn paste_special(&mut self, sheet: u32, col: u32, row: u32, options: PasteSpecial) -> Result<Range, String> {
+        let (source_sheet, (r1, c1, r2, c2), text) = match &self.copied {
+            Some(copied) => (copied.sheet, copied.range, copied.text.clone()),
+            None => return Err("copie algo no Abacus antes de usar Colar especial".into()),
+        };
+        let (rows, cols) = ((r2 - r1 + 1) as u32, (c2 - c1 + 1) as u32);
+        let (out_rows, out_cols) = if options.transpose { (cols, rows) } else { (rows, cols) };
+        let target = Range { col, row, cols: out_cols, rows: out_rows };
+        self.ensure_unlocked(sheet, target)?;
+        let depth = self.model.undo_depth();
+        let result = self.paste_special_steps(sheet, target, source_sheet, (r1, c1, r2, c2), &text, options);
+        self.model.group_undo_since(depth);
+        self.note_state();
+        result.map(|()| target)
+    }
+
+    fn paste_special_steps(
+        &mut self,
+        sheet: u32,
+        target: Range,
+        source_sheet: u32,
+        (r1, c1, r2, c2): (i32, i32, i32, i32),
+        text: &str,
+        options: PasteSpecial,
+    ) -> Result<(), String> {
+        let (row0, col0) = to_ironcalc(target.col, target.row)?;
+        // O que havia no destino: serve para operações, vazias ignoradas e "só formatos".
+        let mut before = Vec::new();
+        for r in 0..target.rows as i32 {
+            for c in 0..target.cols as i32 {
+                before.push(self.model.get_cell_content(sheet, row0 + r, col0 + c)?);
+            }
+        }
+        let at = |r: i32, c: i32| (r * target.cols as i32 + c) as usize;
+        let direct = options.transpose || options.what == PasteWhat::Values || options.op != PasteOp::None;
+        if !direct {
+            self.paste(sheet, target.col, target.row, text, None)?;
+            match options.what {
+                PasteWhat::Formats => {
+                    for r in 0..target.rows as i32 {
+                        for c in 0..target.cols as i32 {
+                            self.model.set_user_input(sheet, row0 + r, col0 + c, &before[at(r, c)])?;
+                        }
+                    }
+                }
+                PasteWhat::ValuesAndFormats => {
+                    for r in 0..target.rows as i32 {
+                        for c in 0..target.cols as i32 {
+                            if self.model.get_cell_content(sheet, row0 + r, col0 + c)?.starts_with('=') {
+                                let value =
+                                    self.model.get_model().get_cell_value_by_index(sheet, row0 + r, col0 + c)?;
+                                self.model.set_user_input(sheet, row0 + r, col0 + c, &value_input(&value))?;
+                            }
+                        }
+                    }
+                }
+                _ => {}
+            }
+        } else {
+            for r in 0..(r2 - r1 + 1) {
+                for c in 0..(c2 - c1 + 1) {
+                    let (tr, tc) = if options.transpose { (c, r) } else { (r, c) };
+                    if options.what == PasteWhat::Formats {
+                        continue;
+                    }
+                    let value = self.model.get_model().get_cell_value_by_index(source_sheet, r1 + r, c1 + c)?;
+                    let blank = matches!(value, CellValue::None);
+                    if blank && options.skip_blanks {
+                        continue;
+                    }
+                    let old = &before[at(tr, tc)];
+                    let new = match (options.op, &value) {
+                        (PasteOp::None, _) => value_input(&value),
+                        (op, _) => {
+                            let number = match &value {
+                                CellValue::Number(x) => *x,
+                                CellValue::None => 0.0,
+                                _ => continue,
+                            };
+                            self.apply_operation(sheet, row0 + tr, col0 + tc, old, op, number)?
+                        }
+                    };
+                    self.model.set_user_input(sheet, row0 + tr, col0 + tc, &new)?;
+                }
+            }
+        }
+        // Vazias ignoradas valem também para a colagem normal: devolve o que havia.
+        if options.skip_blanks && !direct {
+            for r in 0..(r2 - r1 + 1) {
+                for c in 0..(c2 - c1 + 1) {
+                    if matches!(
+                        self.model.get_model().get_cell_value_by_index(source_sheet, r1 + r, c1 + c)?,
+                        CellValue::None
+                    ) && self.model.get_cell_content(source_sheet, r1 + r, c1 + c)?.is_empty()
+                    {
+                        self.model.set_user_input(sheet, row0 + r, col0 + c, &before[at(r, c)])?;
+                    }
+                }
+            }
+        }
+        Ok(())
+    }
+
+    /// O texto de entrada do destino depois de somar, subtrair, multiplicar ou dividir por `number`.
+    fn apply_operation(
+        &mut self,
+        sheet: u32,
+        row: i32,
+        col: i32,
+        old: &str,
+        op: PasteOp,
+        number: f64,
+    ) -> Result<String, String> {
+        let sign = match op {
+            PasteOp::Add => '+',
+            PasteOp::Subtract => '-',
+            PasteOp::Multiply => '*',
+            PasteOp::Divide => '/',
+            PasteOp::None => return Ok(old.to_string()),
+        };
+        if let Some(formula) = old.strip_prefix('=') {
+            return Ok(format!("=({}){}{}", formula, sign, input_number(number)));
+        }
+        let current = match self.model.get_model().get_cell_value_by_index(sheet, row, col)? {
+            CellValue::Number(x) => x,
+            CellValue::None => 0.0,
+            // Texto no destino fica como está.
+            _ => return Ok(old.to_string()),
+        };
+        let result = match op {
+            PasteOp::Add => current + number,
+            PasteOp::Subtract => current - number,
+            PasteOp::Multiply => current * number,
+            _ if number == 0.0 => return Ok("=1/0".into()),
+            _ => current / number,
+        };
+        Ok(input_number(result))
+    }
+
+    /// Divide o texto de uma coluna em várias, escrevendo à direita dela.
+    /// Devolve o intervalo escrito (as colunas novas incluem a original).
+    pub fn text_to_columns(&mut self, sheet: u32, range: Range, split: &Split) -> Result<Range, String> {
+        if range.cols != 1 {
+            return Err("selecione uma só coluna para dividir".into());
+        }
+        let (row0, col0) = to_ironcalc(range.col, range.row)?;
+        let mut parts: Vec<Vec<String>> = Vec::new();
+        for r in 0..range.rows as i32 {
+            let text = self.model.get_formatted_cell_value(sheet, row0 + r, col0)?;
+            parts.push(match split {
+                Split::Delimited { chars, merge } => {
+                    if chars.is_empty() {
+                        return Err("escolha pelo menos um separador".into());
+                    }
+                    split_delimited(&text, chars, *merge)
+                }
+                Split::Fixed { at } => split_fixed(&text, at),
+            });
+        }
+        let width = parts.iter().map(Vec::len).max().unwrap_or(1).max(1) as u32;
+        let target = Range { cols: width, ..range };
+        self.ensure_unlocked(sheet, target)?;
+        if range.col + width > crate::engine::MAX_COLS as u32 {
+            return Err("não há colunas suficientes à direita".into());
+        }
+        let depth = self.model.undo_depth();
+        let result = (|| {
+            for (r, line) in parts.iter().enumerate() {
+                for c in 0..width as usize {
+                    // As colunas além das partes desta linha ficam como estavam.
+                    if let Some(text) = line.get(c) {
+                        self.model.set_user_input(sheet, row0 + r as i32, col0 + c as i32, text)?;
+                    }
+                }
+            }
+            Ok::<(), String>(())
+        })();
+        self.model.group_undo_since(depth);
+        self.note_state();
+        result.map(|()| target)
+    }
+
+    /// Remove as linhas repetidas do intervalo, comparando as colunas escolhidas
+    /// (a partir de zero, dentro do intervalo). Mantém a primeira de cada grupo e
+    /// sobe o resto. Devolve (removidas, restantes).
+    pub fn remove_duplicates(
+        &mut self,
+        sheet: u32,
+        range: Range,
+        columns: &[u32],
+        has_header: bool,
+    ) -> Result<(u32, u32), String> {
+        self.ensure_unlocked(sheet, range)?;
+        let columns: Vec<u32> = if columns.is_empty() { (0..range.cols).collect() } else { columns.to_vec() };
+        if columns.iter().any(|&c| c >= range.cols) {
+            return Err("coluna fora da seleção".into());
+        }
+        let (row0, col0) = to_ironcalc(range.col, range.row)?;
+        let first = i32::from(has_header);
+        let mut seen: HashSet<Vec<String>> = HashSet::new();
+        let mut kept: Vec<Vec<String>> = Vec::new();
+        let total = range.rows as i32 - first;
+        if total < 1 {
+            return Err("a seleção não tem linhas de dados".into());
+        }
+        for r in first..range.rows as i32 {
+            let key: Vec<String> = columns
+                .iter()
+                .map(|&c| {
+                    self.model
+                        .get_formatted_cell_value(sheet, row0 + r, col0 + c as i32)
+                        .map(|v| v.trim().to_lowercase())
+                })
+                .collect::<Result<_, _>>()?;
+            if seen.insert(key) {
+                let line = (0..range.cols as i32)
+                    .map(|c| self.model.get_cell_content(sheet, row0 + r, col0 + c))
+                    .collect::<Result<Vec<_>, _>>()?;
+                kept.push(line);
+            }
+        }
+        let removed = total as u32 - kept.len() as u32;
+        if removed == 0 {
+            return Ok((0, kept.len() as u32));
+        }
+        let depth = self.model.undo_depth();
+        let result = (|| {
+            for (n, line) in kept.iter().enumerate() {
+                for (c, text) in line.iter().enumerate() {
+                    self.model.set_user_input(sheet, row0 + first + n as i32, col0 + c as i32, text)?;
+                }
+            }
+            // O que sobrou no fim do intervalo é apagado.
+            let tail = Range { row: range.row + first as u32 + kept.len() as u32, rows: removed, ..range };
+            self.model.range_clear_contents(&area(sheet, tail)?)?;
+            Ok::<(), String>(())
+        })();
+        self.model.group_undo_since(depth);
+        self.note_state();
+        result.map(|()| (removed, kept.len() as u32))
+    }
+}

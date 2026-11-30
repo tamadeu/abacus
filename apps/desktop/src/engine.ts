@@ -151,6 +151,17 @@ export interface PivotMark {
   collapsed: boolean;
 }
 
+/** Opções do Colar especial. */
+export interface PasteSpecialOptions {
+  what: "all" | "values" | "valuesAndFormats" | "formats";
+  op: "none" | "add" | "subtract" | "multiply" | "divide";
+  skipBlanks: boolean;
+  transpose: boolean;
+}
+
+/** Como o Texto para colunas divide o texto. */
+export type SplitText = { kind: "delimited"; chars: string; merge: boolean } | { kind: "fixed"; at: number[] };
+
 export interface Pivot {
   /** 0 numa tabela nova. */
   id: number;
@@ -580,6 +591,10 @@ export interface Engine {
   /** Abre numa planilha nova os registros por trás de uma célula da tabela; devolve o índice dela. */
   pivotDetail(id: number, row: number, col: number): Promise<number>;
   pivotMarks(sheet: number): Promise<PivotMark[]>;
+  pasteSpecial(sheet: number, col: number, row: number, options: PasteSpecialOptions): Promise<Range>;
+  textToColumns(sheet: number, range: Range, split: SplitText): Promise<Range>;
+  /** Devolve (removidas, restantes). */
+  removeDuplicates(sheet: number, range: Range, columns: number[], hasHeader: boolean): Promise<[number, number]>;
   pivotToggle(id: number, axis: "rows" | "cols", key: string[], collapsed: boolean): Promise<Pivot>;
   pivotFoldAll(id: number, axis: "rows" | "cols", collapse: boolean): Promise<Pivot>;
   pivotFields(sheet: number, source: string): Promise<string[]>;
@@ -856,6 +871,18 @@ class TauriEngine implements Engine {
 
   pivotMarks(sheet: number): Promise<PivotMark[]> {
     return invoke("pivot_marks", { sheet });
+  }
+
+  pasteSpecial(sheet: number, col: number, row: number, options: PasteSpecialOptions): Promise<Range> {
+    return invoke("paste_special", { sheet, col, row, options });
+  }
+
+  textToColumns(sheet: number, range: Range, split: SplitText): Promise<Range> {
+    return invoke("text_to_columns", { sheet, range, split });
+  }
+
+  removeDuplicates(sheet: number, range: Range, columns: number[], hasHeader: boolean): Promise<[number, number]> {
+    return invoke("remove_duplicates", { sheet, range, columns, hasHeader });
   }
 
   pivotToggle(id: number, axis: "rows" | "cols", key: string[], collapsed: boolean): Promise<Pivot> {
@@ -1250,6 +1277,18 @@ class PreviewEngine implements Engine {
 
   async pivotMarks(): Promise<PivotMark[]> {
     return [];
+  }
+
+  async pasteSpecial(): Promise<Range> {
+    throw new Error("não há Colar especial na prévia");
+  }
+
+  async textToColumns(): Promise<Range> {
+    throw new Error("não há Texto para colunas na prévia");
+  }
+
+  async removeDuplicates(): Promise<[number, number]> {
+    throw new Error("não há Remover duplicatas na prévia");
   }
 
   async pivotToggle(): Promise<Pivot> {

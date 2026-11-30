@@ -1514,3 +1514,90 @@ footer {
   border-color: #a5b4fc;
   color: #1e1b4b;
 }
+
+/* Caixas de diálogo das ferramentas de dados */
+dialog.dlg {
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  padding: 16px 18px;
+  min-width: 340px;
+  max-width: 460px;
+  box-shadow: 0 12px 40px rgba(15, 23, 42, 0.3);
+  font-size: 13px;
+}
+
+dialog.dlg::backdrop {
+  background: rgba(15, 23, 42, 0.25);
+}
+
+dialog.dlg h3 {
+  margin: 0 0 10px;
+  font-size: 15px;
+}
+
+.dlg-body {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.dlg-group {
+  margin: 0;
+  padding: 6px 10px 8px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+}
+
+.dlg-group legend {
+  padding: 0 4px;
+  font-weight: 600;
+  font-size: 12px;
+}
+
+.dlg-choice {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 2px 0;
+}
+
+.dlg-short {
+  width: 44px;
+  margin-left: 4px;
+}
+
+.dlg-wide {
+  width: 100%;
+  box-sizing: border-box;
+}
+
+.dlg-columns {
+  max-height: 180px;
+  overflow-y: auto;
+}
+
+.dlg-error {
+  margin: 8px 0 0;
+  color: #b91c1c;
+}
+
+.dlg-foot {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-top: 12px;
+}
+
+.dlg-foot button {
+  padding: 5px 14px;
+  border: 1px solid var(--line);
+  border-radius: 5px;
+  background: #fff;
+  cursor: pointer;
+}
+
+.dlg-foot .dlg-ok {
+  background: var(--accent, #4f46e5);
+  border-color: transparent;
+  color: #fff;
+}

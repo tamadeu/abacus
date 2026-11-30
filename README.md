@@ -59,6 +59,13 @@ Projeto no início. O que já funciona:
   um painel flutuante e arrastável com um botão por item (clique mostra só
   esse item, Ctrl ou Shift soma ou tira itens, e o ⨯ limpa), que filtra a
   tabela por qualquer campo da origem.
+- Colar especial (Ctrl+Alt+V): tudo, só valores, valores e formatos ou só
+  formatos; operação (somar, subtrair, multiplicar, dividir) sobre o destino;
+  ignorar vazias e transpor.
+- Texto para colunas (aba Dados): divide por delimitador (tabulação, ponto e
+  vírgula, vírgula, espaço ou outro, com aspas) ou por largura fixa.
+- Remover duplicatas (aba Dados): escolhe as colunas que definem a repetição,
+  com ou sem cabeçalho; desfazer restaura tudo de uma vez.
 - Barra de status com média, contagem e soma da seleção.
 - A coluna alarga sozinha quando o número digitado não cabe.
 - Atalhos de navegação: Ctrl+setas, Ctrl+Home, Ctrl+End, Home, PageUp e

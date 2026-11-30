@@ -25,6 +25,7 @@ import { setupConditionalPanel } from "./conditional";
 import { FUNCTION_HELP, argIndex, callAt } from "./function-help";
 import { FUNCTION_CATEGORIES } from "./function-library";
 import { setupPivotPanel } from "./pivot";
+import { setupDataTools } from "./data-tools";
 import { setupSlicers } from "./slicer";
 import { setupValidationPanel } from "./validation";
 import FUNCTIONS from "./functions.json";
@@ -2842,6 +2843,9 @@ canvas.addEventListener("keydown", (event) => {
   } else if (shortcut && (letter === "c" || letter === "x")) {
     event.preventDefault();
     void copySelection(letter === "x");
+  } else if (shortcut && letter === "v" && event.altKey) {
+    event.preventDefault();
+    void dataTools.pasteSpecial(pos.anchor.col, pos.anchor.row);
   } else if (shortcut && letter === "v") {
     event.preventDefault();
     void pasteAtSelection();
@@ -3342,6 +3346,9 @@ function runAction(action: string, at: { left: number; top: number }) {
   else if (action === "dv-open") void openValidation();
   else if (action === "pivot-new") void pivotPanel.create();
   else if (action === "pivot-refresh") void refreshPivots();
+  else if (action === "paste-special") void dataTools.pasteSpecial(pos.anchor.col, pos.anchor.row);
+  else if (action === "text-to-columns") dataTools.textToColumns();
+  else if (action === "remove-duplicates") dataTools.removeDuplicates();
   else if (action === "pivot-expand" || action === "pivot-collapse") void foldPivot(action === "pivot-collapse");
   else if (action === "freeze") void freezeAtSelection();
   else if (action === "unfreeze") void change("descongelar", () => engine.setFrozen(sheet, 0, 0));
@@ -3464,6 +3471,26 @@ const slicerPanels = setupSlicers({
     await engine.updatePivot(pivot);
     markModified();
     await refresh();
+  },
+  status: (text) => {
+    statusEl.textContent = text;
+  },
+});
+
+// Ferramentas de dados: colar especial, texto para colunas, remover duplicatas.
+const dataTools = setupDataTools({
+  engine,
+  sheet: () => sheet,
+  selection: selectedRange,
+  textAt: (col, row) => cells.get(key(col, row))?.display ?? "",
+  flush: write,
+  changed: async () => {
+    markModified();
+    await refresh();
+  },
+  select: (range) => {
+    pos.anchor = { col: range.col, row: range.row };
+    pos.focus = { col: range.col + range.cols - 1, row: range.row + range.rows - 1 };
   },
   status: (text) => {
     statusEl.textContent = text;

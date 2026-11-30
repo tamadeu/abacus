@@ -14,6 +14,7 @@ mod pivot_sheet;
 mod pivot_xlsx;
 mod print;
 mod protection;
+mod special;
 mod validation;
 
 use std::path::PathBuf;
@@ -342,6 +343,38 @@ fn export_csv(state: State<'_, AppState>, sheet: u32, path: String) -> Result<()
 }
 
 /// Abre numa planilha nova os registros por trás de uma célula da tabela dinâmica.
+#[tauri::command]
+fn paste_special(
+    state: State<'_, AppState>,
+    sheet: u32,
+    col: u32,
+    row: u32,
+    options: special::PasteSpecial,
+) -> Result<Range, String> {
+    state.with(|engine| engine.paste_special(sheet, col, row, options))
+}
+
+#[tauri::command]
+fn text_to_columns(
+    state: State<'_, AppState>,
+    sheet: u32,
+    range: Range,
+    split: special::Split,
+) -> Result<Range, String> {
+    state.with(|engine| engine.text_to_columns(sheet, range, &split))
+}
+
+#[tauri::command]
+fn remove_duplicates(
+    state: State<'_, AppState>,
+    sheet: u32,
+    range: Range,
+    columns: Vec<u32>,
+    has_header: bool,
+) -> Result<(u32, u32), String> {
+    state.with(|engine| engine.remove_duplicates(sheet, range, &columns, has_header))
+}
+
 #[tauri::command]
 fn pivot_marks(state: State<'_, AppState>, sheet: u32) -> Result<Vec<pivot_sheet::PivotMark>, String> {
     state.with(|engine| Ok(engine.pivot_marks(sheet)))
@@ -692,6 +725,9 @@ pub fn run() {
             export_csv,
             pivot_detail,
             pivot_marks,
+            paste_special,
+            text_to_columns,
+            remove_duplicates,
             pivot_toggle,
             pivot_fold_all,
             get_protection,
