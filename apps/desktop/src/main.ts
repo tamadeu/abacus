@@ -225,6 +225,8 @@ let links = new Map<string, CellLink>();
 let notes = new Map<string, Note>();
 /** Minigráficos da planilha aberta. */
 let sparks: SparkView[] = [];
+/** Setas da auditoria de fórmulas: de um intervalo para uma célula, numa planilha. */
+let traces: { sheet: number; from: Range; to: Range }[] = [];
 /** Arquivo aberto, ou `null` para uma pasta nova. */
 let filePath: string | null = null;
 /** A pasta tem alterações que não estão no arquivo. */
@@ -792,6 +794,9 @@ function draw() {
 
   // Imagens e formas
   objects.draw(ctx);
+
+  // Setas da auditoria de fórmulas
+  drawTraces();
 
   // Seleção: o intervalo fica tingido, menos a célula ativa.
   const selLeft = xOf(range.col);
@@ -2725,6 +2730,84 @@ canvas.addEventListener("pointerdown", (event) => {
   })();
 });
 
+/** Desenha as setas de "Rastrear precedentes" e "Rastrear dependentes". */
+function drawTraces() {
+  const boxOf = (range: Range) => {
+    const col = range.col;
+    const row = range.row;
+    if (!colOnScreen(col) || !rowOnScreen(row)) return null;
+    const left = xOf(col);
+    const top = yOf(row);
+    return { left, top, width: Math.max(1, xOf(col + range.cols) - left), height: Math.max(1, yOf(row + range.rows) - top) };
+  };
+  ctx.save();
+  ctx.strokeStyle = "#2563eb";
+  ctx.fillStyle = "#2563eb";
+  ctx.lineWidth = 1.5;
+  for (const trace of traces) {
+    if (trace.sheet !== sheet) continue;
+    const a = boxOf(trace.from);
+    const b = boxOf(trace.to);
+    if (a && (a.width > 1 || a.height > 1) && (trace.from.cols > 1 || trace.from.rows > 1)) {
+      ctx.setLineDash([4, 3]);
+      ctx.strokeRect(a.left + 0.5, a.top + 0.5, a.width - 1, a.height - 1);
+      ctx.setLineDash([]);
+    }
+    if (!a || !b) continue;
+    const ax = a.left + Math.min(a.width / 2, 12);
+    const ay = a.top + Math.min(a.height / 2, 9);
+    const bx = b.left + Math.min(b.width / 2, 12);
+    const by = b.top + Math.min(b.height / 2, 9);
+    if (Math.hypot(bx - ax, by - ay) < 2) continue;
+    ctx.beginPath();
+    ctx.arc(ax, ay, 3, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.beginPath();
+    ctx.moveTo(ax, ay);
+    ctx.lineTo(bx, by);
+    ctx.stroke();
+    const angle = Math.atan2(by - ay, bx - ax);
+    ctx.beginPath();
+    ctx.moveTo(bx, by);
+    ctx.lineTo(bx - 9 * Math.cos(angle - 0.4), by - 9 * Math.sin(angle - 0.4));
+    ctx.lineTo(bx - 9 * Math.cos(angle + 0.4), by - 9 * Math.sin(angle + 0.4));
+    ctx.closePath();
+    ctx.fill();
+  }
+  ctx.restore();
+}
+
+/** Acrescenta as setas dos precedentes ou dos dependentes da célula ativa. */
+async function traceFormula(kind: "precedents" | "dependents") {
+  const cell = { col: pos.anchor.col, row: pos.anchor.row, cols: 1, rows: 1 };
+  try {
+    const list =
+      kind === "precedents"
+        ? await engine.precedents(sheet, cell.col, cell.row)
+        : await engine.dependents(sheet, cell.col, cell.row);
+    if (list.length === 0) {
+      statusEl.textContent =
+        kind === "precedents" ? "A célula não tem precedentes (não é uma fórmula com referências)" : "Nenhuma fórmula usa esta célula";
+      return;
+    }
+    let elsewhere = 0;
+    for (const item of list) {
+      if (item.sheet !== sheet) {
+        elsewhere++;
+        continue;
+      }
+      const same = traces.some(
+        (t) => t.sheet === sheet && rangeText(t.from) === rangeText(kind === "precedents" ? item.range : cell) && rangeText(t.to) === rangeText(kind === "precedents" ? cell : item.range),
+      );
+      if (!same) traces.push({ sheet, from: kind === "precedents" ? item.range : cell, to: kind === "precedents" ? cell : item.range });
+    }
+    statusEl.textContent = elsewhere > 0 ? `${list.length} encontrados; ${elsewhere} em outras planilhas` : `${list.length} encontrados`;
+  } catch (error) {
+    statusEl.textContent = `Erro ao rastrear: ${error}`;
+  }
+  draw();
+}
+
 /** Desenha um minigráfico dentro da célula. */
 function drawSparkline(spark: SparkView, rect: { left: number; top: number; width: number; height: number }) {
   const nums = spark.values.filter((v): v is number => v !== null);
@@ -3556,7 +3639,12 @@ function runAction(action: string, at: { left: number; top: number }) {
   else if (action === "text-to-columns") dataTools.textToColumns();
   else if (action === "remove-duplicates") dataTools.removeDuplicates();
   else if (action === "go-to-special") dataTools.goToSpecial();
-  else if (action === "data-table") dataTools.dataTable();
+  else if (action === "trace-precedents") void traceFormula("precedents");
+  else if (action === "trace-dependents") void traceFormula("dependents");
+  else if (action === "trace-clear") {
+    traces = [];
+    draw();
+  } else if (action === "data-table") dataTools.dataTable();
   else if (action === "goal-seek") dataTools.goalSeek(pos.anchor.col, pos.anchor.row);
   else if (action === "picture") dataTools.picture(pos.anchor.col, pos.anchor.row);
   else if (action.startsWith("shape-")) void dataTools.shape(action.slice(6) as ShapeName, pos.anchor.col, pos.anchor.row);

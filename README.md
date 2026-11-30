@@ -82,6 +82,9 @@ Projeto no início. O que já funciona:
 - Tabela de dados (aba Dados): refaz uma fórmula para vários valores de uma ou
   duas células de entrada; os resultados entram como valores, num só passo do
   desfazer.
+- Auditoria de fórmulas (aba Fórmulas): Rastrear precedentes e dependentes
+  desenham setas sobre a grade (um nível por clique, e tracejado em intervalos);
+  Remover setas limpa.
 - Colar especial (Ctrl+Alt+V): tudo, só valores, valores e formatos ou só
   formatos; operação (somar, subtrair, multiplicar, dividir) sobre o destino;
   ignorar vazias e transpor.

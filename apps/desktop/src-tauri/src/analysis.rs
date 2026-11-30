@@ -254,3 +254,175 @@ impl Engine {
         Ok(inner)
     }
 }
+
+// ---------------------------------------------------------------------------
+// Rastrear precedentes e dependentes
+// ---------------------------------------------------------------------------
+
+/// Um intervalo citado por uma fórmula, com a planilha em que está.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct RefRange {
+    pub sheet: u32,
+    pub range: Range,
+}
+
+fn cell_ref(text: &str) -> Option<(u32, u32)> {
+    let text = text.replace('$', "");
+    let split = text.find(|c: char| c.is_ascii_digit())?;
+    let (letters, digits) = text.split_at(split);
+    if letters.is_empty() || letters.len() > 3 || !letters.chars().all(|c| c.is_ascii_alphabetic()) {
+        return None;
+    }
+    let col = letters.to_ascii_uppercase().bytes().fold(0u32, |acc, b| acc * 26 + u32::from(b - b'A') + 1) - 1;
+    let row = digits.parse::<u32>().ok()?.checked_sub(1)?;
+    (col < crate::engine::MAX_COLS as u32 && row < crate::engine::MAX_ROWS as u32).then_some((col, row))
+}
+
+/// As células e intervalos que uma fórmula cita (`A1`, `B2:C5`, `Planilha2!A1`).
+pub(crate) fn references(formula: &str, current: u32, names: &[String]) -> Vec<RefRange> {
+    let chars: Vec<char> = formula.chars().collect();
+    let mut found = Vec::new();
+    let mut i = 0;
+    let is_word = |c: char| c.is_alphanumeric() || c == '_' || c == '.';
+    while i < chars.len() {
+        let c = chars[i];
+        if c == '"' {
+            // Texto entre aspas (aspas duplas dentro dele vêm em dobro).
+            i += 1;
+            while i < chars.len() {
+                if chars[i] == '"' {
+                    if chars.get(i + 1) == Some(&'"') {
+                        i += 2;
+                        continue;
+                    }
+                    break;
+                }
+                i += 1;
+            }
+            i += 1;
+            continue;
+        }
+        let mut sheet = current;
+        let mut start = i;
+        if c == '\'' {
+            // 'Nome da planilha'!
+            let mut j = i + 1;
+            let mut name = String::new();
+            while j < chars.len() {
+                if chars[j] == '\'' {
+                    if chars.get(j + 1) == Some(&'\'') {
+                        name.push('\'');
+                        j += 2;
+                        continue;
+                    }
+                    break;
+                }
+                name.push(chars[j]);
+                j += 1;
+            }
+            if chars.get(j + 1) == Some(&'!') {
+                if let Some(index) = names.iter().position(|n| *n == name) {
+                    sheet = index as u32;
+                }
+                start = j + 2;
+                i = start;
+            } else {
+                i = j + 1;
+                continue;
+            }
+        } else if c.is_alphanumeric() || c == '_' || c == '$' {
+            // Palavra: pode ser `Planilha!` ou o começo de uma referência.
+            let mut j = i;
+            while j < chars.len() && (is_word(chars[j]) || chars[j] == '$') {
+                j += 1;
+            }
+            if chars.get(j) == Some(&'!') {
+                let word: String = chars[i..j].iter().collect();
+                if let Some(index) = names.iter().position(|n| *n == word) {
+                    sheet = index as u32;
+                }
+                start = j + 1;
+                i = start;
+            }
+        } else {
+            i += 1;
+            continue;
+        }
+        // A referência em si, a partir de `start`.
+        let before_ok = start == 0 || !is_word(chars[start - 1]) || chars[start - 1] == '!';
+        let mut j = start;
+        while j < chars.len() && (chars[j].is_ascii_alphanumeric() || chars[j] == '$') {
+            j += 1;
+        }
+        let first: String = chars[start..j].iter().collect();
+        let Some(a) = (before_ok && chars.get(j) != Some(&'(')).then(|| cell_ref(&first)).flatten() else {
+            i = j.max(i + 1);
+            continue;
+        };
+        let mut end = a;
+        let mut k = j;
+        if chars.get(j) == Some(&':') {
+            let mut m = j + 1;
+            while m < chars.len() && (chars[m].is_ascii_alphanumeric() || chars[m] == '$') {
+                m += 1;
+            }
+            let second: String = chars[j + 1..m].iter().collect();
+            if let Some(b) = cell_ref(&second) {
+                end = b;
+                k = m;
+            }
+        }
+        let (c1, c2) = (a.0.min(end.0), a.0.max(end.0));
+        let (r1, r2) = (a.1.min(end.1), a.1.max(end.1));
+        found.push(RefRange { sheet, range: Range { col: c1, row: r1, cols: c2 - c1 + 1, rows: r2 - r1 + 1 } });
+        i = k.max(i + 1);
+    }
+    found
+}
+
+impl Engine {
+    /// O que a fórmula da célula usa.
+    pub fn precedents(&self, sheet: u32, col: u32, row: u32) -> Result<Vec<RefRange>, String> {
+        let (r, c) = to_ironcalc(col, row)?;
+        let content = self.model.get_cell_content(sheet, r, c)?;
+        if !content.starts_with('=') {
+            return Ok(Vec::new());
+        }
+        let mut list = references(&content, sheet, &self.sheet_names());
+        list.dedup();
+        Ok(list)
+    }
+
+    /// As células cujas fórmulas usam esta.
+    pub fn dependents(&self, sheet: u32, col: u32, row: u32) -> Result<Vec<RefRange>, String> {
+        let names = self.sheet_names();
+        let mut found = Vec::new();
+        for (index, _) in names.iter().enumerate() {
+            let index = index as u32;
+            let cells: Vec<(i32, i32)> =
+                self.model.get_model().workbook.worksheet(index)?.sheet_data.cells().map(|(r, c, _)| (r, c)).collect();
+            for (r, c) in cells {
+                let content = self.model.get_cell_content(index, r, c)?;
+                if !content.starts_with('=') {
+                    continue;
+                }
+                let hits = references(&content, index, &names).iter().any(|reference| {
+                    reference.sheet == sheet
+                        && col >= reference.range.col
+                        && col < reference.range.col + reference.range.cols
+                        && row >= reference.range.row
+                        && row < reference.range.row + reference.range.rows
+                });
+                if hits {
+                    found.push(RefRange {
+                        sheet: index,
+                        range: Range { col: (c - 1) as u32, row: (r - 1) as u32, cols: 1, rows: 1 },
+                    });
+                }
+            }
+        }
+        found.sort_by_key(|r| (r.sheet, r.range.row, r.range.col));
+        Ok(found)
+    }
+}

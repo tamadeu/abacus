@@ -182,6 +182,11 @@ export interface GoalResult {
   reached: number;
 }
 
+export interface RefRange {
+  sheet: number;
+  range: Range;
+}
+
 export type ShapeName = "rect" | "rounded" | "ellipse" | "triangle" | "line" | "arrow";
 
 export interface ObjectView {
@@ -646,6 +651,8 @@ export interface Engine {
   /** Devolve (removidas, restantes). */
   removeDuplicates(sheet: number, range: Range, columns: number[], hasHeader: boolean): Promise<[number, number]>;
   findSpecial(sheet: number, range: Range, kind: SpecialKind): Promise<CellPos[]>;
+  precedents(sheet: number, col: number, row: number): Promise<RefRange[]>;
+  dependents(sheet: number, col: number, row: number): Promise<RefRange[]>;
   goalSeek(sheet: number, target: [number, number], goal: number, changing: [number, number]): Promise<GoalResult>;
   dataTable(sheet: number, range: Range, rowInput: [number, number] | null, colInput: [number, number] | null): Promise<Range>;
   objects(sheet: number): Promise<ObjectView[]>;
@@ -951,6 +958,14 @@ class TauriEngine implements Engine {
 
   removeDuplicates(sheet: number, range: Range, columns: number[], hasHeader: boolean): Promise<[number, number]> {
     return invoke("remove_duplicates", { sheet, range, columns, hasHeader });
+  }
+
+  precedents(sheet: number, col: number, row: number): Promise<RefRange[]> {
+    return invoke("get_precedents", { sheet, col, row });
+  }
+
+  dependents(sheet: number, col: number, row: number): Promise<RefRange[]> {
+    return invoke("get_dependents", { sheet, col, row });
   }
 
   dataTable(sheet: number, range: Range, rowInput: [number, number] | null, colInput: [number, number] | null): Promise<Range> {
@@ -1425,6 +1440,14 @@ class PreviewEngine implements Engine {
 
   async textToColumns(): Promise<Range> {
     throw new Error("não há Texto para colunas na prévia");
+  }
+
+  async precedents(): Promise<RefRange[]> {
+    return [];
+  }
+
+  async dependents(): Promise<RefRange[]> {
+    return [];
   }
 
   async dataTable(): Promise<Range> {

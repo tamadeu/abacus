@@ -184,6 +184,28 @@ fn find_special(
     state.with(|engine| engine.find_special(sheet, range, kind))
 }
 
+/// O que a fórmula de uma célula usa.
+#[tauri::command]
+fn get_precedents(
+    state: State<'_, AppState>,
+    sheet: u32,
+    col: u32,
+    row: u32,
+) -> Result<Vec<analysis::RefRange>, String> {
+    state.with(|engine| engine.precedents(sheet, col, row))
+}
+
+/// As células cujas fórmulas usam esta.
+#[tauri::command]
+fn get_dependents(
+    state: State<'_, AppState>,
+    sheet: u32,
+    col: u32,
+    row: u32,
+) -> Result<Vec<analysis::RefRange>, String> {
+    state.with(|engine| engine.dependents(sheet, col, row))
+}
+
 /// Atingir meta: acha o valor da célula `changing` que leva `target` até `goal`.
 #[tauri::command]
 fn goal_seek(
@@ -839,6 +861,8 @@ pub fn run() {
             change_structure,
             fill_cells,
             find_special,
+            get_precedents,
+            get_dependents,
             goal_seek,
             data_table,
             get_objects,

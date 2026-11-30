@@ -2702,6 +2702,25 @@ mod tests {
     }
 
     #[test]
+    fn traces_precedents_and_dependents() {
+        let mut e = engine(&[(0, 0, "1"), (0, 1, "2"), (1, 0, "=SUM(A1:A2)*LOG10(A1)+\"B9\"")]);
+        let second = e.add_sheet().unwrap();
+        e.set_cell(second, 0, 0, "=Planilha1!A1+$A$2").unwrap();
+        let rows = |list: Vec<crate::analysis::RefRange>| {
+            list.into_iter()
+                .map(|r| (r.sheet, r.range.col, r.range.row, r.range.cols, r.range.rows))
+                .collect::<Vec<_>>()
+        };
+        // Texto entre aspas e nome de função não contam.
+        assert_eq!(rows(e.precedents(0, 1, 0).unwrap()), [(0, 0, 0, 1, 2), (0, 0, 0, 1, 1)]);
+        assert_eq!(rows(e.precedents(second, 0, 0).unwrap()), [(0, 0, 0, 1, 1), (1, 0, 1, 1, 1)]);
+        assert!(e.precedents(0, 0, 0).unwrap().is_empty());
+        // Quem usa A1 (linha 0 coluna 0): B1 e a fórmula da outra planilha.
+        assert_eq!(rows(e.dependents(0, 0, 0).unwrap()), [(0, 1, 0, 1, 1), (1, 0, 0, 1, 1)]);
+        assert_eq!(rows(e.dependents(0, 0, 1).unwrap()), [(0, 1, 0, 1, 1)]);
+    }
+
+    #[test]
     fn pictures_and_shapes_follow_structure_undo_and_survive_saving() {
         use crate::objects::ShapeKind;
         // PNG de 1 pixel.
