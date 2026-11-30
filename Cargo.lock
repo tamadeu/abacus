@@ -1770,7 +1770,7 @@ checksum = "791930b43c0d5973160d90a8f3894509f2b273430f5c5c73b668636d0287c5c0"
 [[package]]
 name = "ironcalc"
 version = "0.9.1"
-source = "git+https://github.com/tamadeu/IronCalc?branch=abacus#8cc39714f6ca5600eb497889e191a87b4abf28e5"
+source = "git+https://github.com/tamadeu/IronCalc?branch=abacus#3ffad880dcdbcff2eaac54f8c0f8748858910f9f"
 dependencies = [
  "bitcode",
  "chrono",
@@ -1786,7 +1786,7 @@ dependencies = [
 [[package]]
 name = "ironcalc_base"
 version = "0.9.1"
-source = "git+https://github.com/tamadeu/IronCalc?branch=abacus#8cc39714f6ca5600eb497889e191a87b4abf28e5"
+source = "git+https://github.com/tamadeu/IronCalc?branch=abacus#3ffad880dcdbcff2eaac54f8c0f8748858910f9f"
 dependencies = [
  "bitcode",
  "chrono",
@@ -2493,7 +2493,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "7d8fae84b431384b68627d0f9b3b1245fcf9f46f6c0e3dc902e9dce64edd1967"
 dependencies = [
  "libc",
- "windows-sys 0.61.2",
+ "windows-sys 0.45.0",
 ]
 
 [[package]]

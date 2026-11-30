@@ -1638,3 +1638,9 @@ dialog.dlg h3 {
   color: #666;
   max-width: 300px;
 }
+
+.tab-menu { position: fixed; z-index: 50; min-width: 180px; padding: 6px; display: flex; flex-direction: column; gap: 2px; background: var(--panel, #fff); border: 1px solid var(--border, #ccc); border-radius: 8px; box-shadow: 0 6px 20px rgba(0,0,0,.2); }
+.tab-menu button { text-align: left; padding: 5px 8px; border: 0; background: none; border-radius: 4px; font: inherit; color: inherit; cursor: pointer; }
+.tab-menu button:hover { background: rgba(127,127,127,.18); }
+.tab-menu .tab-swatches { display: flex; gap: 4px; padding: 4px; }
+.tab-menu .tab-swatches button { width: 18px; height: 18px; padding: 0; border-radius: 50%; }

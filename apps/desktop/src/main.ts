@@ -2103,6 +2103,11 @@ function renderTabs() {
     tab.title = "Clique duas vezes para renomear";
     tab.textContent = info.name;
     tab.addEventListener("click", () => clickTab(tab, info));
+    tab.addEventListener("contextmenu", (event) => {
+      event.preventDefault();
+      void openTabMenu(event.clientX, event.clientY, info);
+    });
+    if (info.color) tab.style.boxShadow = `inset 0 -3px 0 ${info.color}`;
     items.push(tab);
     if (info.index === sheet && sheets.length > 1) {
       const remove = document.createElement("button");
@@ -2116,6 +2121,59 @@ function renderTabs() {
     }
   }
   sheetTabs.replaceChildren(...items);
+}
+
+const TAB_COLORS = ["#c0392b", "#e67e22", "#f1c40f", "#27ae60", "#16a085", "#2980b9", "#8e44ad", "#7f8c8d"];
+
+/** Menu da aba: cor, ocultar e reexibir planilhas. */
+async function openTabMenu(left: number, top: number, info: SheetInfo) {
+  document.querySelector(".tab-menu")?.remove();
+  const box = document.createElement("div");
+  box.className = "tab-menu";
+  const apply = async (label: string, job: () => Promise<void>) => {
+    box.remove();
+    try {
+      await job();
+      statusEl.textContent = "Pronto";
+      markModified();
+    } catch (error) {
+      statusEl.textContent = `Erro ao ${label}: ${error}`;
+    }
+    await loadSheets();
+    await refresh();
+  };
+  const swatches = document.createElement("div");
+  swatches.className = "tab-swatches";
+  for (const color of TAB_COLORS) {
+    const dot = document.createElement("button");
+    dot.type = "button";
+    dot.style.background = color;
+    dot.title = "Cor da aba";
+    dot.addEventListener("click", () => void apply("pintar a aba", () => engine.setSheetColor(info.index, color)));
+    swatches.append(dot);
+  }
+  box.append(swatches);
+  const add = (text: string, job: () => Promise<void>, label: string) => {
+    const item = document.createElement("button");
+    item.type = "button";
+    item.textContent = text;
+    item.addEventListener("click", () => void apply(label, job));
+    box.append(item);
+  };
+  if (info.color) add("Sem cor", () => engine.setSheetColor(info.index, ""), "tirar a cor da aba");
+  if (sheets.length > 1) add("Ocultar planilha", () => engine.hideSheet(info.index), "ocultar a planilha");
+  for (const hidden of await engine.hiddenSheets()) {
+    add(`Reexibir "${hidden.name}"`, () => engine.unhideSheet(hidden.index), "reexibir a planilha");
+  }
+  document.body.append(box);
+  box.style.left = `${Math.min(left, window.innerWidth - box.offsetWidth - 8)}px`;
+  box.style.top = `${Math.max(0, top - box.offsetHeight)}px`;
+  const close = (event: Event) => {
+    if (box.contains(event.target as Node)) return;
+    box.remove();
+    document.removeEventListener("pointerdown", close, true);
+  };
+  document.addEventListener("pointerdown", close, true);
 }
 
 /** Troca a aba por um campo de texto para renomear a planilha. */

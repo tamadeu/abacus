@@ -88,6 +88,8 @@ Projeto no início. O que já funciona:
 - Cenários (aba Dados): guarda os valores de células variáveis com um nome e
   os reaplica depois num só passo do desfazer; gravados no `.xlsx`.
 - Mostrar fórmulas (aba Fórmulas, Ctrl+`): exibe as fórmulas na grade.
+- Abas de planilha (botão direito): cor da aba, ocultar e reexibir planilhas;
+  tudo vai e volta no `.xlsx` e entra no desfazer.
 - Colar especial (Ctrl+Alt+V): tudo, só valores, valores e formatos ou só
   formatos; operação (somar, subtrair, multiplicar, dividir) sobre o destino;
   ignorar vazias e transpor.

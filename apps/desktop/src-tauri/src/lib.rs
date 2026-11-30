@@ -488,6 +488,26 @@ fn rename_sheet(state: State<'_, AppState>, sheet: u32, name: String) -> Result<
 }
 
 #[tauri::command]
+fn set_sheet_color(state: State<'_, AppState>, sheet: u32, color: String) -> Result<(), String> {
+    state.with(|engine| engine.set_sheet_color(sheet, &color))
+}
+
+#[tauri::command]
+fn hide_sheet(state: State<'_, AppState>, sheet: u32) -> Result<(), String> {
+    state.with(|engine| engine.hide_sheet(sheet))
+}
+
+#[tauri::command]
+fn unhide_sheet(state: State<'_, AppState>, sheet: u32) -> Result<(), String> {
+    state.with(|engine| engine.unhide_sheet(sheet))
+}
+
+#[tauri::command]
+fn hidden_sheets(state: State<'_, AppState>) -> Result<Vec<SheetInfo>, String> {
+    state.with(|engine| Ok(engine.hidden_sheets()))
+}
+
+#[tauri::command]
 fn delete_sheet(state: State<'_, AppState>, sheet: u32) -> Result<(), String> {
     state.with(|engine| engine.delete_sheet(sheet))
 }
@@ -941,6 +961,10 @@ pub fn run() {
             delete_chart,
             set_frozen,
             set_hidden,
+            set_sheet_color,
+            hide_sheet,
+            unhide_sheet,
+            hidden_sheets,
             find_cells,
             replace_cell,
             replace_all,

@@ -482,6 +482,8 @@ export interface SheetInfo {
   /** Índice usado nas demais chamadas. */
   index: number;
   name: string;
+  /** Cor da aba em `#RRGGBB`; vazio sem cor. */
+  color: string;
 }
 
 /** Abrir e salvar arquivos, com os diálogos do sistema. */
@@ -572,6 +574,10 @@ export interface Engine {
   /** Cria uma planilha vazia e devolve o índice dela. */
   addSheet(): Promise<number>;
   renameSheet(sheet: number, name: string): Promise<void>;
+  setSheetColor(sheet: number, color: string): Promise<void>;
+  hideSheet(sheet: number): Promise<void>;
+  unhideSheet(sheet: number): Promise<void>;
+  hiddenSheets(): Promise<SheetInfo[]>;
   /** Exclui uma planilha. Os índices das planilhas seguintes mudam. */
   deleteSheet(sheet: number): Promise<void>;
   /** Define a largura de uma coluna, em pixels. */
@@ -800,6 +806,22 @@ class TauriEngine implements Engine {
 
   renameSheet(sheet: number, name: string): Promise<void> {
     return invoke("rename_sheet", { sheet, name });
+  }
+
+  setSheetColor(sheet: number, color: string): Promise<void> {
+    return invoke("set_sheet_color", { sheet, color });
+  }
+
+  hideSheet(sheet: number): Promise<void> {
+    return invoke("hide_sheet", { sheet });
+  }
+
+  unhideSheet(sheet: number): Promise<void> {
+    return invoke("unhide_sheet", { sheet });
+  }
+
+  hiddenSheets(): Promise<SheetInfo[]> {
+    return invoke("hidden_sheets");
   }
 
   deleteSheet(sheet: number): Promise<void> {
@@ -1199,7 +1221,7 @@ class PreviewEngine implements Engine {
   private copied: { rows: string[][]; cutFrom: { sheet: number; range: Range } | null } | null = null;
 
   async sheets(): Promise<SheetInfo[]> {
-    return this.names.map((name, index) => ({ index, name }));
+    return this.names.map((name, index) => ({ index, name, color: "" }));
   }
 
   async confirm(message: string): Promise<boolean> {
@@ -1242,6 +1264,13 @@ class PreviewEngine implements Engine {
 
   async renameSheet(sheet: number, name: string): Promise<void> {
     this.names[sheet] = name;
+  }
+
+  async setSheetColor(): Promise<void> {}
+  async hideSheet(): Promise<void> {}
+  async unhideSheet(): Promise<void> {}
+  async hiddenSheets(): Promise<SheetInfo[]> {
+    return [];
   }
 
   async deleteSheet(sheet: number): Promise<void> {

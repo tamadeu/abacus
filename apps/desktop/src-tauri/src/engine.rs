@@ -342,6 +342,8 @@ pub struct SheetInfo {
     /// Índice usado nas demais chamadas.
     pub index: u32,
     pub name: String,
+    /// Cor da aba em `#RRGGBB`, ou vazio sem cor.
+    pub color: String,
 }
 
 /// O que foi copiado ou recortado por último dentro do Abacus.
@@ -531,8 +533,47 @@ impl Engine {
             .into_iter()
             .enumerate()
             .filter(|(_, sheet)| sheet.state == "visible")
-            .map(|(index, sheet)| SheetInfo { index: index as u32, name: sheet.name })
+            .map(|(index, sheet)| SheetInfo {
+                index: index as u32,
+                name: sheet.name,
+                color: match sheet.color {
+                    Color::Rgb(rgb) => rgb,
+                    _ => String::new(),
+                },
+            })
             .collect()
+    }
+
+    /// Planilhas ocultas, para reexibir.
+    pub fn hidden_sheets(&self) -> Vec<SheetInfo> {
+        self.model
+            .get_worksheets_properties()
+            .into_iter()
+            .enumerate()
+            .filter(|(_, sheet)| sheet.state != "visible")
+            .map(|(index, sheet)| SheetInfo { index: index as u32, name: sheet.name, color: String::new() })
+            .collect()
+    }
+
+    /// Pinta a aba; cor vazia tira a cor.
+    pub fn set_sheet_color(&mut self, sheet: u32, color: &str) -> Result<(), String> {
+        self.ensure_sheet_open(sheet)?;
+        let color = Color::from_param(color)?;
+        self.model.set_sheet_color(sheet, &color)
+    }
+
+    /// Oculta uma planilha; a pasta precisa manter ao menos uma visível.
+    pub fn hide_sheet(&mut self, sheet: u32) -> Result<(), String> {
+        self.ensure_sheet_open(sheet)?;
+        if self.sheets().len() <= 1 {
+            return Err("a pasta de trabalho precisa ter pelo menos uma planilha visível".into());
+        }
+        self.model.hide_sheet(sheet)
+    }
+
+    /// Reexibe uma planilha oculta.
+    pub fn unhide_sheet(&mut self, sheet: u32) -> Result<(), String> {
+        self.model.unhide_sheet(sheet)
     }
 
     /// Cria uma planilha vazia no fim e devolve o índice dela.
@@ -2755,6 +2796,29 @@ mod tests {
         assert_eq!(e.scenarios(0).len(), 1);
         e.undo().unwrap();
         assert_eq!(e.scenarios(0).len(), 2);
+    }
+
+    #[test]
+    fn sheet_color_and_visibility_work_undo_and_survive_saving() {
+        let mut e = engine(&[(0, 0, "1")]);
+        e.add_sheet().unwrap();
+        e.set_sheet_color(0, "#2980B9").unwrap();
+        assert_eq!(e.sheets()[0].color, "#2980B9");
+        e.hide_sheet(1).unwrap();
+        assert_eq!(e.sheets().len(), 1);
+        assert_eq!(e.hidden_sheets().len(), 1);
+        assert!(e.hide_sheet(0).is_err());
+        let path = temp_xlsx("sheetstate");
+        e.save(&path).unwrap();
+        let mut back = Engine::open(&path).unwrap();
+        assert_eq!(back.sheets()[0].color, "#2980B9");
+        assert_eq!(back.hidden_sheets().len(), 1);
+        back.unhide_sheet(1).unwrap();
+        assert_eq!(back.sheets().len(), 2);
+        e.undo().unwrap();
+        assert_eq!(e.sheets().len(), 2);
+        e.set_sheet_color(0, "").unwrap();
+        assert_eq!(e.sheets()[0].color, "");
     }
 
     #[test]
