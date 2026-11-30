@@ -1,9 +1,12 @@
-import type { CellLink, Engine, PasteSpecialOptions, Range, SpecialKind, SplitText } from "./engine";
+import type { SparkKind, CellLink, Engine, PasteSpecialOptions, Range, SpecialKind, SplitText } from "./engine";
 
 interface Deps {
   engine: Engine;
   sheet: () => number;
   selection: () => Range;
+  /** Lê `A1:C5` como intervalo. */
+  parseRange: (text: string) => Range | null;
+  rangeText: (range: Range) => string;
   /** O texto da nota da célula, se houver. */
   noteAt: (col: number, row: number) => string | undefined;
   /** O link da célula, se houver. */
@@ -562,5 +565,79 @@ export function setupDataTools(deps: Deps) {
     }
   }
 
-  return { pasteSpecial, textToColumns, removeDuplicates, goToSpecial, hyperlink, note, deleteNote };
+  // -- Minigráficos -----------------------------------------------------------
+
+  function sparkline() {
+    const sel = deps.selection();
+    const id = `sp${counter++}`;
+    let made = 0;
+    open(
+      "Criar minigráficos",
+      (body, error) => {
+        const field = (value: string) => {
+          const input = el("input", "dlg-wide");
+          input.type = "text";
+          input.value = value;
+          return input;
+        };
+        const oneDimensional = sel.rows === 1 || sel.cols === 1;
+        const guess: Range = oneDimensional
+          ? { col: sel.col + sel.cols, row: sel.row, cols: 1, rows: 1 }
+          : { col: sel.col + sel.cols, row: sel.row, cols: 1, rows: sel.rows };
+        const data = field(deps.rangeText(sel));
+        const where = field(deps.rangeText(guess));
+        const labelled = (label: string, input: HTMLElement) => {
+          const wrap = el("label", "dlg-field");
+          wrap.append(el("span", "", label), input);
+          return wrap;
+        };
+        const kinds: [SparkKind, string][] = [
+          ["line", "Linha"],
+          ["column", "Coluna"],
+          ["winloss", "Ganhos e perdas"],
+        ];
+        const fields = kinds.map(([value, text], i) => choice(id, "radio", text, value, i === 0));
+        const color = el("input");
+        color.type = "color";
+        color.value = "#376092";
+        group(body, "Escolha os dados", labelled("Intervalo de dados", data));
+        group(body, "Escolha o local", labelled("Células do minigráfico", where));
+        group(body, "Tipo", ...fields, labelled("Cor", color));
+        return async () => {
+          const source = deps.parseRange(data.value);
+          const place = deps.parseRange(where.value);
+          if (!source || !place) {
+            error("Escreva os intervalos assim: A1:C5");
+            return false;
+          }
+          if (!(await deps.flush())) return false;
+          const kind = fields.find((f) => f.input.checked)!.input.value as SparkKind;
+          try {
+            made = await deps.engine.addSparklines(deps.sheet(), source, place, kind, color.value);
+          } catch (e) {
+            error(String(e));
+            return false;
+          }
+          return true;
+        };
+      },
+      async () => {
+        if (made === 0) return;
+        deps.status(made === 1 ? "Minigráfico criado" : `${made} minigráficos criados`);
+        await deps.changed();
+      },
+    );
+  }
+
+  async function clearSparklines() {
+    try {
+      const count = await deps.engine.removeSparklines(deps.sheet(), deps.selection());
+      deps.status(count === 0 ? "Nenhum minigráfico na seleção" : `${count} minigráficos removidos`);
+      if (count > 0) await deps.changed();
+    } catch (e) {
+      deps.status(String(e));
+    }
+  }
+
+  return { pasteSpecial, textToColumns, removeDuplicates, goToSpecial, hyperlink, note, deleteNote, sparkline, clearSparklines };
 }

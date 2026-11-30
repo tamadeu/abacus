@@ -69,6 +69,9 @@ Projeto no início. O que já funciona:
 - Notas nas células (Shift+F2, aba Revisão): triângulo vermelho, texto ao passar
   o mouse; acompanham linhas e colunas inseridas ou excluídas, entram no
   desfazer e são gravadas e lidas no `.xlsx`.
+- Minigráficos (aba Inserir): linha, coluna ou ganhos e perdas dentro da
+  célula, um por linha ou coluna dos dados. Acompanham linhas e colunas, entram
+  no desfazer e são gravados e lidos no `.xlsx` (x14).
 - Colar especial (Ctrl+Alt+V): tudo, só valores, valores e formatos ou só
   formatos; operação (somar, subtrair, multiplicar, dividir) sobre o destino;
   ignorar vazias e transpor.

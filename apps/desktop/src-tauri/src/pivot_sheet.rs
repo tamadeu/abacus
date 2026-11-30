@@ -598,13 +598,19 @@ impl Engine {
             charts: self.charts.clone(),
             validations: self.validations.clone(),
             notes: self.notes.clone(),
+            sparks: self.sparks.clone(),
         }
     }
 
     /// No arquivo recém-aberto, o que ele trouxe é o ponto de partida do desfazer.
     pub(crate) fn note_opened_state(&mut self) {
         let snap = self.snapshot();
-        if !(snap.pivots.is_empty() && snap.charts.is_empty() && snap.validations.is_empty() && snap.notes.is_empty()) {
+        if !(snap.pivots.is_empty()
+            && snap.charts.is_empty()
+            && snap.validations.is_empty()
+            && snap.notes.is_empty()
+            && snap.sparks.is_empty())
+        {
             self.snaps.insert(0, snap);
         }
     }
@@ -617,6 +623,7 @@ impl Engine {
             && snap.charts.is_empty()
             && snap.validations.is_empty()
             && snap.notes.is_empty()
+            && snap.sparks.is_empty()
         {
             return;
         }
@@ -637,6 +644,7 @@ impl Engine {
             self.charts = snap.charts.clone();
             self.validations = snap.validations.clone();
             self.notes = snap.notes.clone();
+            self.sparks = snap.sparks.clone();
         }
     }
 

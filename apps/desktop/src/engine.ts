@@ -176,6 +176,16 @@ export interface Note {
   author: string;
 }
 
+export type SparkKind = "line" | "column" | "winloss";
+
+export interface SparkView {
+  col: number;
+  row: number;
+  kind: SparkKind;
+  color: string;
+  values: (number | null)[];
+}
+
 export type SpecialKind = "formulas" | "constants" | "numbers" | "text" | "errors" | "blanks";
 
 export type SplitText = { kind: "delimited"; chars: string; merge: boolean } | { kind: "fixed"; at: number[] };
@@ -614,6 +624,9 @@ export interface Engine {
   /** Devolve (removidas, restantes). */
   removeDuplicates(sheet: number, range: Range, columns: number[], hasHeader: boolean): Promise<[number, number]>;
   findSpecial(sheet: number, range: Range, kind: SpecialKind): Promise<CellPos[]>;
+  sparklines(sheet: number): Promise<SparkView[]>;
+  addSparklines(sheet: number, data: Range, location: Range, kind: SparkKind, color: string): Promise<number>;
+  removeSparklines(sheet: number, range: Range): Promise<number>;
   notes(sheet: number): Promise<Note[]>;
   setNote(sheet: number, col: number, row: number, text: string): Promise<void>;
   links(sheet: number): Promise<CellLink[]>;
@@ -908,6 +921,18 @@ class TauriEngine implements Engine {
 
   removeDuplicates(sheet: number, range: Range, columns: number[], hasHeader: boolean): Promise<[number, number]> {
     return invoke("remove_duplicates", { sheet, range, columns, hasHeader });
+  }
+
+  sparklines(sheet: number): Promise<SparkView[]> {
+    return invoke("get_sparklines", { sheet });
+  }
+
+  addSparklines(sheet: number, data: Range, location: Range, kind: SparkKind, color: string): Promise<number> {
+    return invoke("add_sparklines", { sheet, data, location, kind, color });
+  }
+
+  removeSparklines(sheet: number, range: Range): Promise<number> {
+    return invoke("remove_sparklines", { sheet, range });
   }
 
   notes(sheet: number): Promise<Note[]> {
@@ -1338,6 +1363,18 @@ class PreviewEngine implements Engine {
 
   async textToColumns(): Promise<Range> {
     throw new Error("não há Texto para colunas na prévia");
+  }
+
+  async sparklines(): Promise<SparkView[]> {
+    return [];
+  }
+
+  async addSparklines(): Promise<number> {
+    throw new Error("não há minigráficos na prévia");
+  }
+
+  async removeSparklines(): Promise<number> {
+    return 0;
   }
 
   async notes(): Promise<Note[]> {

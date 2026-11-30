@@ -7,6 +7,7 @@ import {
   type BorderKind,
   type CellLink,
   type CellView,
+  type SparkView,
   type Note,
   type ChartInfo,
   type ChartKind,
@@ -219,6 +220,8 @@ let validations: Validation[] = [];
 let links = new Map<string, CellLink>();
 /** Notas da planilha aberta, por "coluna,linha". */
 let notes = new Map<string, Note>();
+/** Minigráficos da planilha aberta. */
+let sparks: SparkView[] = [];
 /** Arquivo aberto, ou `null` para uma pasta nova. */
 let filePath: string | null = null;
 /** A pasta tem alterações que não estão no arquivo. */
@@ -670,6 +673,12 @@ function draw() {
     if (!colOnScreen(cell.col) || !rowOnScreen(cell.row)) continue;
     const rect = rectOf(blockOf(cell));
     ctx.fillRect(rect.left + 1, rect.top + 1, rect.width - 1, rect.height - 1);
+  }
+
+  // Minigráficos
+  for (const spark of sparks) {
+    if (!colOnScreen(spark.col) || !rowOnScreen(spark.row)) continue;
+    drawSparkline(spark, rectOf(blockOf(spark)));
   }
 
   // Triângulo vermelho das células com nota
@@ -1316,6 +1325,7 @@ async function refresh() {
     rowY = edges(rowHeights, HEADER_HEIGHT);
     charts = await engine.charts(sheet);
     validations = await engine.validations(sheet);
+    sparks = await engine.sparklines(sheet);
     notes = new Map((await engine.notes(sheet)).map((note) => [key(note.col, note.row), note]));
     links = new Map((await engine.links(sheet)).map((link) => [key(link.col, link.row), link]));
     const pivotList = await engine.pivots(sheet);
@@ -2702,6 +2712,68 @@ canvas.addEventListener("pointerdown", (event) => {
   })();
 });
 
+/** Desenha um minigráfico dentro da célula. */
+function drawSparkline(spark: SparkView, rect: { left: number; top: number; width: number; height: number }) {
+  const nums = spark.values.filter((v): v is number => v !== null);
+  if (nums.length === 0) return;
+  const pad = 4;
+  const left = rect.left + pad;
+  const top = rect.top + pad;
+  const width = rect.width - pad * 2;
+  const height = rect.height - pad * 2;
+  if (width < 4 || height < 4) return;
+  const n = spark.values.length;
+  const step = width / Math.max(1, n - (spark.kind === "line" ? 1 : 0));
+  ctx.save();
+  ctx.beginPath();
+  ctx.rect(rect.left, rect.top, rect.width, rect.height);
+  ctx.clip();
+  ctx.strokeStyle = spark.color;
+  ctx.fillStyle = spark.color;
+  if (spark.kind === "winloss") {
+    const mid = top + height / 2;
+    const bar = Math.max(1, step * 0.7);
+    spark.values.forEach((v, i) => {
+      if (v === null || v === 0) return;
+      const x = left + i * step + (step - bar) / 2;
+      ctx.fillStyle = v > 0 ? spark.color : "#d00000";
+      ctx.fillRect(x, v > 0 ? mid - height / 2 + 1 : mid + 1, bar, height / 2 - 2);
+    });
+  } else if (spark.kind === "column") {
+    const lowest = Math.min(0, ...nums);
+    const highest = Math.max(0, ...nums);
+    const span = highest - lowest || 1;
+    const zero = top + ((highest - 0) / span) * height;
+    const bar = Math.max(1, step * 0.7);
+    spark.values.forEach((v, i) => {
+      if (v === null) return;
+      const y = top + ((highest - v) / span) * height;
+      ctx.fillStyle = v < 0 ? "#d00000" : spark.color;
+      ctx.fillRect(left + i * step + (step - bar) / 2, Math.min(y, zero), bar, Math.max(1, Math.abs(zero - y)));
+    });
+  } else {
+    const lowest = Math.min(...nums);
+    const highest = Math.max(...nums);
+    const span = highest - lowest || 1;
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    let pen = false;
+    spark.values.forEach((v, i) => {
+      if (v === null) {
+        pen = false;
+        return;
+      }
+      const x = left + i * step;
+      const y = nums.length === 1 ? top + height / 2 : top + height - ((v - lowest) / span) * height;
+      if (pen) ctx.lineTo(x, y);
+      else ctx.moveTo(x, y);
+      pen = true;
+    });
+    ctx.stroke();
+  }
+  ctx.restore();
+}
+
 const noteTip = document.createElement("div");
 noteTip.className = "note-tip";
 noteTip.hidden = true;
@@ -3441,6 +3513,8 @@ function runAction(action: string, at: { left: number; top: number }) {
   else if (action === "text-to-columns") dataTools.textToColumns();
   else if (action === "remove-duplicates") dataTools.removeDuplicates();
   else if (action === "go-to-special") dataTools.goToSpecial();
+  else if (action === "sparkline") dataTools.sparkline();
+  else if (action === "sparkline-clear") void dataTools.clearSparklines();
   else if (action === "note-edit") dataTools.note(pos.anchor.col, pos.anchor.row);
   else if (action === "note-delete") void dataTools.deleteNote(pos.anchor.col, pos.anchor.row);
   else if (action === "hyperlink") dataTools.hyperlink(pos.anchor.col, pos.anchor.row);
@@ -3577,6 +3651,8 @@ const dataTools = setupDataTools({
   engine,
   sheet: () => sheet,
   selection: selectedRange,
+  parseRange,
+  rangeText,
   noteAt: (col, row) => notes.get(key(col, row))?.text,
   linkAt: (col, row) => links.get(key(col, row)),
   textAt: (col, row) => cells.get(key(col, row))?.display ?? "",

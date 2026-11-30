@@ -16,6 +16,7 @@ mod pivot_sheet;
 mod pivot_xlsx;
 mod print;
 mod protection;
+mod sparkline;
 mod special;
 mod validation;
 
@@ -179,6 +180,31 @@ fn find_special(
     kind: special::Special,
 ) -> Result<Vec<CellPos>, String> {
     state.with(|engine| engine.find_special(sheet, range, kind))
+}
+
+/// Minigráficos da planilha, com os valores que mostram.
+#[tauri::command]
+fn get_sparklines(state: State<'_, AppState>, sheet: u32) -> Result<Vec<sparkline::SparkView>, String> {
+    state.with(|engine| Ok(engine.sparklines(sheet)))
+}
+
+/// Cria minigráficos; devolve quantos.
+#[tauri::command]
+fn add_sparklines(
+    state: State<'_, AppState>,
+    sheet: u32,
+    data: Range,
+    location: Range,
+    kind: sparkline::SparkKind,
+    color: String,
+) -> Result<usize, String> {
+    state.with(|engine| engine.add_sparklines(sheet, data, location, kind, &color))
+}
+
+/// Apaga os minigráficos das células; devolve quantos.
+#[tauri::command]
+fn remove_sparklines(state: State<'_, AppState>, sheet: u32, range: Range) -> Result<usize, String> {
+    state.with(|engine| engine.remove_sparklines(sheet, range))
 }
 
 /// Notas da planilha.
@@ -734,6 +760,9 @@ pub fn run() {
             change_structure,
             fill_cells,
             find_special,
+            get_sparklines,
+            add_sparklines,
+            remove_sparklines,
             get_notes,
             set_note,
             get_links,
