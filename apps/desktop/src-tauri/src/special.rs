@@ -59,7 +59,7 @@ pub enum Split {
 }
 
 /// O valor de uma célula como texto de entrada (número com vírgula decimal).
-fn value_input(value: &CellValue) -> String {
+pub(crate) fn value_input(value: &CellValue) -> String {
     match value {
         CellValue::None => String::new(),
         CellValue::Number(n) => input_number(*n),

@@ -2650,6 +2650,58 @@ mod tests {
     }
 
     #[test]
+    fn goal_seek_solves_linear_and_nonlinear_and_restores_on_failure() {
+        // B1 = 3 * A1 + 2; queremos 20 => A1 = 6.
+        let mut e = engine(&[(0, 0, "1"), (1, 0, "=3*A1+2"), (0, 1, "2"), (1, 1, "=A2^2")]);
+        let r = e.goal_seek(0, (1, 0), 20.0, (0, 0)).unwrap();
+        assert!(r.found);
+        assert!((r.value - 6.0).abs() < 1e-6, "{}", r.value);
+        assert_eq!(shown(&e, 1, 0), "20");
+        e.undo().unwrap();
+        assert_eq!(shown(&e, 0, 0), "1");
+        // A2^2 = 49 => 7 (parte de 2).
+        let r = e.goal_seek(0, (1, 1), 49.0, (0, 1)).unwrap();
+        assert!(r.found && (r.value - 7.0).abs() < 1e-5, "{}", r.value);
+        // A2^2 = -1 não tem solução: tudo volta ao que era.
+        let mut e2 = engine(&[(0, 0, "2"), (1, 0, "=A1^2")]);
+        let r = e2.goal_seek(0, (1, 0), -1.0, (0, 0)).unwrap();
+        assert!(!r.found);
+        assert_eq!(shown(&e2, 0, 0), "2");
+        // Variável com fórmula é recusada.
+        assert!(e.goal_seek(0, (0, 0), 1.0, (1, 0)).is_err());
+    }
+
+    #[test]
+    fn data_table_fills_one_and_two_variable_tables() {
+        // Entradas: A1 (taxa) e A2 (prazo); B1 = A1 * A2.
+        let mut e = engine(&[
+            (0, 0, "2"),
+            (0, 1, "3"),
+            (1, 0, "=A1*A2"),
+            // Duas entradas: canto D4 = fórmula, linha 4 = valores de A1, coluna D = valores de A2.
+            (3, 3, "=A1*A2"),
+            (4, 3, "10"),
+            (5, 3, "20"),
+            (3, 4, "1"),
+            (3, 5, "5"),
+        ]);
+        let done = e.data_table(0, range(3, 3, 3, 3), Some((0, 0)), Some((0, 1))).unwrap();
+        assert_eq!((done.col, done.row, done.cols, done.rows), (4, 4, 2, 2));
+        assert_eq!([shown(&e, 4, 4), shown(&e, 5, 4), shown(&e, 4, 5), shown(&e, 5, 5)], ["10", "20", "50", "100"]);
+        // As entradas voltam ao que eram.
+        assert_eq!((shown(&e, 0, 0), shown(&e, 0, 1)), ("2".to_string(), "3".to_string()));
+        // Uma entrada, em coluna: valores de A1 em G1:G3, fórmula em H0.
+        let mut f = engine(&[(0, 0, "2"), (0, 1, "=A1*10"), (6, 5, "1"), (6, 6, "2"), (7, 4, "=A1*10")]);
+        let _ = &mut f;
+        f.data_table(0, range(6, 4, 2, 3), None, Some((0, 0))).unwrap();
+        assert_eq!([shown(&f, 7, 5), shown(&f, 7, 6)], ["10", "20"]);
+        e.undo().unwrap();
+        assert_eq!(shown(&e, 4, 4), "");
+        assert!(e.data_table(0, range(3, 3, 3, 3), None, None).is_err());
+        assert!(e.data_table(0, range(0, 0, 3, 3), Some((1, 1)), None).is_err());
+    }
+
+    #[test]
     fn pictures_and_shapes_follow_structure_undo_and_survive_saving() {
         use crate::objects::ShapeKind;
         // PNG de 1 pixel.

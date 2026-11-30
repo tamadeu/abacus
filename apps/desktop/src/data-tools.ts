@@ -740,5 +740,128 @@ export function setupDataTools(deps: Deps) {
     );
   }
 
-  return { pasteSpecial, textToColumns, removeDuplicates, goToSpecial, hyperlink, note, deleteNote, sparkline, clearSparklines, picture, shape, formatObject };
+  // -- Atingir meta -----------------------------------------------------------
+
+  function goalSeek(col: number, row: number) {
+    const cellName = (c: number, r: number) => deps.rangeText({ col: c, row: r, cols: 1, rows: 1 }).split(":")[0];
+    let message = "";
+    open(
+      "Atingir meta",
+      (body, error) => {
+        const field = (value: string) => {
+          const input = el("input", "dlg-wide");
+          input.type = "text";
+          input.value = value;
+          return input;
+        };
+        const labelled = (label: string, input: HTMLElement) => {
+          const wrap = el("label", "dlg-field");
+          wrap.append(el("span", "", label), input);
+          return wrap;
+        };
+        const target = field(cellName(col, row));
+        const goal = field("");
+        const changing = field("");
+        goal.placeholder = "ex.: 1000";
+        group(
+          body,
+          "Procurar um valor",
+          labelled("Definir célula (com a fórmula)", target),
+          labelled("Para o valor", goal),
+          labelled("Alterando a célula", changing),
+        );
+        return async () => {
+          const t = deps.parseRange(target.value);
+          const c = deps.parseRange(changing.value);
+          const wanted = Number(goal.value.trim().replace(/\./g, "").replace(",", "."));
+          if (!t || !c || t.cols * t.rows !== 1 || c.cols * c.rows !== 1) {
+            error("Escreva uma célula em cada campo, como B4");
+            return false;
+          }
+          if (goal.value.trim() === "" || !Number.isFinite(wanted)) {
+            error("Digite o valor que a célula deve atingir");
+            return false;
+          }
+          if (!(await deps.flush())) return false;
+          try {
+            const result = await deps.engine.goalSeek(deps.sheet(), [t.col, t.row], wanted, [c.col, c.row]);
+            const fmt = (n: number) => new Intl.NumberFormat("pt-BR", { maximumFractionDigits: 6 }).format(n);
+            message = result.found
+              ? `Meta atingida: ${cellName(c.col, c.row)} = ${fmt(result.value)}`
+              : `Sem solução: ${cellName(t.col, t.row)} chegou a ${fmt(result.reached)}; nada foi alterado`;
+          } catch (e) {
+            error(String(e));
+            return false;
+          }
+          return true;
+        };
+      },
+      async () => {
+        deps.status(message);
+        await deps.changed();
+      },
+    );
+  }
+
+  // -- Tabela de dados ----------------------------------------------------------
+
+  function dataTable() {
+    const range = deps.selection();
+    if (range.rows < 2 || range.cols < 2) {
+      deps.status("Selecione a tabela inteira (fórmula, valores e espaço dos resultados)");
+      return;
+    }
+    let done: Range | null = null;
+    open(
+      "Tabela de dados",
+      (body, error) => {
+        const field = () => {
+          const input = el("input", "dlg-wide");
+          input.type = "text";
+          return input;
+        };
+        const labelled = (label: string, input: HTMLElement) => {
+          const wrap = el("label", "dlg-field");
+          wrap.append(el("span", "", label), input);
+          return wrap;
+        };
+        const rowCell = field();
+        const colCell = field();
+        const hint = el("p", "dlg-hint", "A fórmula fica no canto (ou na primeira linha/coluna, se só houver uma entrada). Os resultados entram como valores.");
+        group(body, "Células de entrada", labelled("Célula de entrada da linha", rowCell), labelled("Célula de entrada da coluna", colCell), hint);
+        return async () => {
+          const parse = (text: string) => {
+            if (text.trim() === "") return null;
+            const r = deps.parseRange(text);
+            return r && r.cols * r.rows === 1 ? ([r.col, r.row] as [number, number]) : undefined;
+          };
+          const rowIn = parse(rowCell.value);
+          const colIn = parse(colCell.value);
+          if (rowIn === undefined || colIn === undefined) {
+            error("Escreva uma célula, como B1");
+            return false;
+          }
+          if (!rowIn && !colIn) {
+            error("Informe pelo menos uma célula de entrada");
+            return false;
+          }
+          if (!(await deps.flush())) return false;
+          try {
+            done = await deps.engine.dataTable(deps.sheet(), range, rowIn, colIn);
+          } catch (e) {
+            error(String(e));
+            return false;
+          }
+          return true;
+        };
+      },
+      async () => {
+        if (!done) return;
+        deps.status("Tabela de dados calculada");
+        await deps.changed();
+      },
+    );
+  }
+
+  return { dataTable, goalSeek, pasteSpecial, textToColumns, removeDuplicates, goToSpecial, hyperlink, note, deleteNote, sparkline, clearSparklines, picture, shape, formatObject };
 }

@@ -1631,3 +1631,10 @@ dialog.dlg h3 {
   pointer-events: none;
   box-shadow: 0 2px 6px rgba(0, 0, 0, 0.2);
 }
+
+.dlg-hint {
+  margin: 8px 0 0;
+  font-size: 12px;
+  color: #666;
+  max-width: 300px;
+}

@@ -76,6 +76,12 @@ Projeto no início. O que já funciona:
   elipse, linha e seta (clique duplo muda cores e texto). Arrastar move, o
   canto redimensiona, Delete apaga. Acompanham linhas e colunas, entram no
   desfazer e são gravados e lidos no `.xlsx`, junto dos gráficos.
+- Atingir meta (aba Dados): acha o valor de uma célula que leva uma fórmula
+  a um resultado (secante, com busca por intervalo se precisar); sem solução,
+  nada muda.
+- Tabela de dados (aba Dados): refaz uma fórmula para vários valores de uma ou
+  duas células de entrada; os resultados entram como valores, num só passo do
+  desfazer.
 - Colar especial (Ctrl+Alt+V): tudo, só valores, valores e formatos ou só
   formatos; operação (somar, subtrair, multiplicar, dividir) sobre o destino;
   ignorar vazias e transpor.

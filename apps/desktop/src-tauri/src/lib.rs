@@ -1,6 +1,7 @@
 //! Casca desktop do Abacus: guarda a pasta de trabalho aberta e expõe o
 //! motor de planilhas para a interface por meio de comandos do Tauri.
 
+mod analysis;
 mod chart_trend;
 mod charts;
 mod clipboard_html;
@@ -181,6 +182,30 @@ fn find_special(
     kind: special::Special,
 ) -> Result<Vec<CellPos>, String> {
     state.with(|engine| engine.find_special(sheet, range, kind))
+}
+
+/// Atingir meta: acha o valor da célula `changing` que leva `target` até `goal`.
+#[tauri::command]
+fn goal_seek(
+    state: State<'_, AppState>,
+    sheet: u32,
+    target: (u32, u32),
+    goal: f64,
+    changing: (u32, u32),
+) -> Result<analysis::GoalResult, String> {
+    state.with(|engine| engine.goal_seek(sheet, target, goal, changing))
+}
+
+/// Tabela de dados: refaz uma fórmula para vários valores de uma ou duas entradas.
+#[tauri::command]
+fn data_table(
+    state: State<'_, AppState>,
+    sheet: u32,
+    range: Range,
+    row_input: Option<(u32, u32)>,
+    col_input: Option<(u32, u32)>,
+) -> Result<Range, String> {
+    state.with(|engine| engine.data_table(sheet, range, row_input, col_input))
 }
 
 /// Imagens e formas da planilha.
@@ -814,6 +839,8 @@ pub fn run() {
             change_structure,
             fill_cells,
             find_special,
+            goal_seek,
+            data_table,
             get_objects,
             get_object_image,
             add_picture,

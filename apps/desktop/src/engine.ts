@@ -176,6 +176,12 @@ export interface Note {
   author: string;
 }
 
+export interface GoalResult {
+  found: boolean;
+  value: number;
+  reached: number;
+}
+
 export type ShapeName = "rect" | "rounded" | "ellipse" | "triangle" | "line" | "arrow";
 
 export interface ObjectView {
@@ -640,6 +646,8 @@ export interface Engine {
   /** Devolve (removidas, restantes). */
   removeDuplicates(sheet: number, range: Range, columns: number[], hasHeader: boolean): Promise<[number, number]>;
   findSpecial(sheet: number, range: Range, kind: SpecialKind): Promise<CellPos[]>;
+  goalSeek(sheet: number, target: [number, number], goal: number, changing: [number, number]): Promise<GoalResult>;
+  dataTable(sheet: number, range: Range, rowInput: [number, number] | null, colInput: [number, number] | null): Promise<Range>;
   objects(sheet: number): Promise<ObjectView[]>;
   objectImage(id: number): Promise<string>;
   addPicture(sheet: number, col: number, row: number, data: string, width: number, height: number): Promise<ObjectView>;
@@ -943,6 +951,14 @@ class TauriEngine implements Engine {
 
   removeDuplicates(sheet: number, range: Range, columns: number[], hasHeader: boolean): Promise<[number, number]> {
     return invoke("remove_duplicates", { sheet, range, columns, hasHeader });
+  }
+
+  dataTable(sheet: number, range: Range, rowInput: [number, number] | null, colInput: [number, number] | null): Promise<Range> {
+    return invoke("data_table", { sheet, range, rowInput, colInput });
+  }
+
+  goalSeek(sheet: number, target: [number, number], goal: number, changing: [number, number]): Promise<GoalResult> {
+    return invoke("goal_seek", { sheet, target, goal, changing });
   }
 
   objects(sheet: number): Promise<ObjectView[]> {
@@ -1409,6 +1425,14 @@ class PreviewEngine implements Engine {
 
   async textToColumns(): Promise<Range> {
     throw new Error("não há Texto para colunas na prévia");
+  }
+
+  async dataTable(): Promise<Range> {
+    throw new Error("não há Tabela de dados na prévia");
+  }
+
+  async goalSeek(): Promise<GoalResult> {
+    throw new Error("não há Atingir meta na prévia");
   }
 
   async objects(): Promise<ObjectView[]> {

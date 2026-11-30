@@ -3556,6 +3556,8 @@ function runAction(action: string, at: { left: number; top: number }) {
   else if (action === "text-to-columns") dataTools.textToColumns();
   else if (action === "remove-duplicates") dataTools.removeDuplicates();
   else if (action === "go-to-special") dataTools.goToSpecial();
+  else if (action === "data-table") dataTools.dataTable();
+  else if (action === "goal-seek") dataTools.goalSeek(pos.anchor.col, pos.anchor.row);
   else if (action === "picture") dataTools.picture(pos.anchor.col, pos.anchor.row);
   else if (action.startsWith("shape-")) void dataTools.shape(action.slice(6) as ShapeName, pos.anchor.col, pos.anchor.row);
   else if (action === "sparkline") dataTools.sparkline();
