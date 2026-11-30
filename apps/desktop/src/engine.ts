@@ -187,6 +187,12 @@ export interface RefRange {
   range: Range;
 }
 
+export interface Scenario {
+  name: string;
+  comment: string;
+  cells: { col: number; row: number; value: string }[];
+}
+
 export type ShapeName = "rect" | "rounded" | "ellipse" | "triangle" | "line" | "arrow";
 
 export interface ObjectView {
@@ -651,6 +657,10 @@ export interface Engine {
   /** Devolve (removidas, restantes). */
   removeDuplicates(sheet: number, range: Range, columns: number[], hasHeader: boolean): Promise<[number, number]>;
   findSpecial(sheet: number, range: Range, kind: SpecialKind): Promise<CellPos[]>;
+  scenarios(sheet: number): Promise<Scenario[]>;
+  saveScenario(sheet: number, name: string, cells: [number, number][], comment: string): Promise<void>;
+  applyScenario(sheet: number, name: string): Promise<number>;
+  deleteScenario(sheet: number, name: string): Promise<void>;
   precedents(sheet: number, col: number, row: number): Promise<RefRange[]>;
   dependents(sheet: number, col: number, row: number): Promise<RefRange[]>;
   goalSeek(sheet: number, target: [number, number], goal: number, changing: [number, number]): Promise<GoalResult>;
@@ -958,6 +968,22 @@ class TauriEngine implements Engine {
 
   removeDuplicates(sheet: number, range: Range, columns: number[], hasHeader: boolean): Promise<[number, number]> {
     return invoke("remove_duplicates", { sheet, range, columns, hasHeader });
+  }
+
+  scenarios(sheet: number): Promise<Scenario[]> {
+    return invoke("get_scenarios", { sheet });
+  }
+
+  saveScenario(sheet: number, name: string, cells: [number, number][], comment: string): Promise<void> {
+    return invoke("save_scenario", { sheet, name, cells, comment });
+  }
+
+  applyScenario(sheet: number, name: string): Promise<number> {
+    return invoke("apply_scenario", { sheet, name });
+  }
+
+  deleteScenario(sheet: number, name: string): Promise<void> {
+    return invoke("delete_scenario", { sheet, name });
   }
 
   precedents(sheet: number, col: number, row: number): Promise<RefRange[]> {
@@ -1440,6 +1466,22 @@ class PreviewEngine implements Engine {
 
   async textToColumns(): Promise<Range> {
     throw new Error("não há Texto para colunas na prévia");
+  }
+
+  async scenarios(): Promise<Scenario[]> {
+    return [];
+  }
+
+  async saveScenario(): Promise<void> {
+    throw new Error("não há cenários na prévia");
+  }
+
+  async applyScenario(): Promise<number> {
+    throw new Error("não há cenários na prévia");
+  }
+
+  async deleteScenario(): Promise<void> {
+    throw new Error("não há cenários na prévia");
   }
 
   async precedents(): Promise<RefRange[]> {

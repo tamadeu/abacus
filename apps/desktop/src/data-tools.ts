@@ -863,5 +863,91 @@ export function setupDataTools(deps: Deps) {
     );
   }
 
-  return { dataTable, goalSeek, pasteSpecial, textToColumns, removeDuplicates, goToSpecial, hyperlink, note, deleteNote, sparkline, clearSparklines, picture, shape, formatObject };
+  // -- Cenários ---------------------------------------------------------------
+
+  async function scenarios() {
+    const sheet = deps.sheet();
+    let list = await deps.engine.scenarios(sheet);
+    let applied = "";
+    open(
+      "Gerenciador de cenários",
+      (body, error) => {
+        const id = `sc${counter++}`;
+        const box = el("div", "dlg-columns");
+        let fields: Field[] = [];
+        const render = () => {
+          box.replaceChildren();
+          fields = list.map((s, i) => choice(id, "radio", `${s.name} (${s.cells.length} células${s.comment ? ` — ${s.comment}` : ""})`, s.name, i === 0));
+          if (fields.length === 0) box.append(el("p", "dlg-hint", "Nenhum cenário. Selecione as células variáveis, dê um nome e guarde."));
+          for (const f of fields) box.append(rowOf(f));
+        };
+        render();
+        group(body, "Cenários", box);
+
+        const chosen = () => fields.find((f) => f.input.checked)?.input.value;
+        const cellName = (c: number, r: number) => deps.rangeText({ col: c, row: r, cols: 1, rows: 1 }).split(":")[0];
+        const nameField = el("input", "dlg-wide");
+        nameField.type = "text";
+        nameField.placeholder = "Nome do novo cenário";
+        const add = el("button", "", "Guardar seleção");
+        add.type = "button";
+        add.addEventListener("click", () => {
+          const sel = deps.selection();
+          const name = nameField.value;
+          const cells: [number, number][] = [];
+          for (let r = sel.row; r < sel.row + sel.rows; r++) for (let c = sel.col; c < sel.col + sel.cols; c++) cells.push([c, r]);
+          void (async () => {
+            try {
+              await deps.flush();
+              await deps.engine.saveScenario(sheet, name, cells, `${cellName(sel.col, sel.row)}${cells.length > 1 ? `:${cellName(sel.col + sel.cols - 1, sel.row + sel.rows - 1)}` : ""}`);
+              list = await deps.engine.scenarios(sheet);
+              render();
+              nameField.value = "";
+              error("");
+            } catch (e) {
+              error(String(e));
+            }
+          })();
+        });
+        const remove = el("button", "", "Excluir");
+        remove.type = "button";
+        remove.addEventListener("click", () => {
+          const name = chosen();
+          if (!name) return;
+          void (async () => {
+            try {
+              await deps.engine.deleteScenario(sheet, name);
+              list = await deps.engine.scenarios(sheet);
+              render();
+            } catch (e) {
+              error(String(e));
+            }
+          })();
+        });
+        const bar = el("div", "dlg-foot");
+        bar.append(add, remove);
+        body.append(nameField, bar, el("p", "dlg-hint", "\"Guardar seleção\" grava os valores de agora das células selecionadas com esse nome. OK mostra o cenário escolhido."));
+        return async () => {
+          const name = chosen();
+          if (!name) return true;
+          if (!(await deps.flush())) return false;
+          try {
+            const n = await deps.engine.applyScenario(sheet, name);
+            applied = `Cenário "${name}" aplicado (${n} células)`;
+          } catch (e) {
+            error(String(e));
+            return false;
+          }
+          return true;
+        };
+      },
+      async () => {
+        if (!applied) return;
+        deps.status(applied);
+        await deps.changed();
+      },
+    );
+  }
+
+  return { scenarios, dataTable, goalSeek, pasteSpecial, textToColumns, removeDuplicates, goToSpecial, hyperlink, note, deleteNote, sparkline, clearSparklines, picture, shape, formatObject };
 }

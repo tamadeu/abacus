@@ -18,6 +18,7 @@ mod pivot_sheet;
 mod pivot_xlsx;
 mod print;
 mod protection;
+mod scenarios;
 mod sparkline;
 mod special;
 mod validation;
@@ -182,6 +183,36 @@ fn find_special(
     kind: special::Special,
 ) -> Result<Vec<CellPos>, String> {
     state.with(|engine| engine.find_special(sheet, range, kind))
+}
+
+/// Cenários da planilha.
+#[tauri::command]
+fn get_scenarios(state: State<'_, AppState>, sheet: u32) -> Result<Vec<scenarios::Scenario>, String> {
+    state.with(|engine| Ok(engine.scenarios(sheet)))
+}
+
+/// Guarda os valores de agora das células como um cenário.
+#[tauri::command]
+fn save_scenario(
+    state: State<'_, AppState>,
+    sheet: u32,
+    name: String,
+    cells: Vec<(u32, u32)>,
+    comment: String,
+) -> Result<(), String> {
+    state.with(|engine| engine.save_scenario(sheet, &name, &cells, &comment))
+}
+
+/// Aplica um cenário; devolve quantas células mudou.
+#[tauri::command]
+fn apply_scenario(state: State<'_, AppState>, sheet: u32, name: String) -> Result<usize, String> {
+    state.with(|engine| engine.apply_scenario(sheet, &name))
+}
+
+/// Apaga um cenário.
+#[tauri::command]
+fn delete_scenario(state: State<'_, AppState>, sheet: u32, name: String) -> Result<(), String> {
+    state.with(|engine| engine.delete_scenario(sheet, &name))
 }
 
 /// O que a fórmula de uma célula usa.
@@ -861,6 +892,10 @@ pub fn run() {
             change_structure,
             fill_cells,
             find_special,
+            get_scenarios,
+            save_scenario,
+            apply_scenario,
+            delete_scenario,
             get_precedents,
             get_dependents,
             goal_seek,

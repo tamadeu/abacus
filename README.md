@@ -85,6 +85,9 @@ Projeto no início. O que já funciona:
 - Auditoria de fórmulas (aba Fórmulas): Rastrear precedentes e dependentes
   desenham setas sobre a grade (um nível por clique, e tracejado em intervalos);
   Remover setas limpa.
+- Cenários (aba Dados): guarda os valores de células variáveis com um nome e
+  os reaplica depois num só passo do desfazer; gravados no `.xlsx`.
+- Mostrar fórmulas (aba Fórmulas, Ctrl+`): exibe as fórmulas na grade.
 - Colar especial (Ctrl+Alt+V): tudo, só valores, valores e formatos ou só
   formatos; operação (somar, subtrair, multiplicar, dividir) sobre o destino;
   ignorar vazias e transpor.

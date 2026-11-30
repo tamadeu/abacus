@@ -225,6 +225,8 @@ let links = new Map<string, CellLink>();
 let notes = new Map<string, Note>();
 /** Minigráficos da planilha aberta. */
 let sparks: SparkView[] = [];
+/** Mostra as fórmulas em vez dos resultados (Ctrl+`). */
+let showFormulas = false;
 /** Setas da auditoria de fórmulas: de um intervalo para uma célula, numa planilha. */
 let traces: { sheet: number; from: Range; to: Range }[] = [];
 /** Arquivo aberto, ou `null` para uma pasta nova. */
@@ -1345,7 +1347,12 @@ async function refresh() {
     void slicerPanels.render(pivotList);
     pivotMarks = await engine.pivotMarks(sheet);
     if (!charts.some((chart) => chart.id === selectedChart)) selectedChart = null;
-    cells = new Map(view.cells.map((cell) => [key(cell.col, cell.row), cell]));
+    cells = new Map(
+      view.cells.map((cell) => [
+        key(cell.col, cell.row),
+        showFormulas && cell.input.startsWith("=") ? { ...cell, display: cell.input, kind: "text" as const } : cell,
+      ]),
+    );
     merges = view.merges;
     pageSetup = await engine.pageSetup(sheet);
     protection = await engine.protection(sheet);
@@ -2730,6 +2737,12 @@ canvas.addEventListener("pointerdown", (event) => {
   })();
 });
 
+function toggleFormulas() {
+  showFormulas = !showFormulas;
+  statusEl.textContent = showFormulas ? "Mostrando as fórmulas" : "Mostrando os resultados";
+  void refresh();
+}
+
 /** Desenha as setas de "Rastrear precedentes" e "Rastrear dependentes". */
 function drawTraces() {
   const boxOf = (range: Range) => {
@@ -3120,6 +3133,9 @@ canvas.addEventListener("keydown", (event) => {
   } else if (shortcut && (letter === "c" || letter === "x")) {
     event.preventDefault();
     void copySelection(letter === "x");
+  } else if (shortcut && (event.key === "`" || event.code === "Backquote")) {
+    event.preventDefault();
+    toggleFormulas();
   } else if (event.key === "F3") {
     event.preventDefault();
     void findStep(!event.shiftKey);
@@ -3639,12 +3655,14 @@ function runAction(action: string, at: { left: number; top: number }) {
   else if (action === "text-to-columns") dataTools.textToColumns();
   else if (action === "remove-duplicates") dataTools.removeDuplicates();
   else if (action === "go-to-special") dataTools.goToSpecial();
+  else if (action === "toggle-formulas") toggleFormulas();
   else if (action === "trace-precedents") void traceFormula("precedents");
   else if (action === "trace-dependents") void traceFormula("dependents");
   else if (action === "trace-clear") {
     traces = [];
     draw();
-  } else if (action === "data-table") dataTools.dataTable();
+  } else if (action === "scenarios") void dataTools.scenarios();
+  else if (action === "data-table") dataTools.dataTable();
   else if (action === "goal-seek") dataTools.goalSeek(pos.anchor.col, pos.anchor.row);
   else if (action === "picture") dataTools.picture(pos.anchor.col, pos.anchor.row);
   else if (action.startsWith("shape-")) void dataTools.shape(action.slice(6) as ShapeName, pos.anchor.col, pos.anchor.row);

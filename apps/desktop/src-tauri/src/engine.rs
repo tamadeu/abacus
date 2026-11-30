@@ -373,6 +373,8 @@ pub struct Engine {
     pub(crate) sparks: Vec<crate::sparkline::Sparkline>,
     /// Imagens e formas; o motor não as conhece.
     pub(crate) objects: Vec<crate::objects::Object>,
+    /// Cenários; o motor não os conhece.
+    pub(crate) scenarios: Vec<crate::scenarios::Scenario>,
     /// Tabelas dinâmicas; o motor não as conhece.
     pub(crate) pivots: Vec<crate::pivot::Pivot>,
     /// O que o motor não guarda (tabelas dinâmicas, gráficos, validações) em cada ponto do desfazer.
@@ -392,6 +394,7 @@ pub(crate) struct Snapshot {
     pub notes: Vec<crate::notes::Note>,
     pub sparks: Vec<crate::sparkline::Sparkline>,
     pub objects: Vec<crate::objects::Object>,
+    pub scenarios: Vec<crate::scenarios::Scenario>,
 }
 
 /// Um gráfico com os dados que ele mostra agora.
@@ -414,6 +417,7 @@ impl Engine {
             notes: Vec::new(),
             sparks: Vec::new(),
             objects: Vec::new(),
+            scenarios: Vec::new(),
             pivots: Vec::new(),
             snaps: Default::default(),
             page_setups: Default::default(),
@@ -435,6 +439,7 @@ impl Engine {
             notes: Vec::new(),
             sparks: Vec::new(),
             objects: Vec::new(),
+            scenarios: Vec::new(),
             pivots: Vec::new(),
             snaps: Default::default(),
             page_setups: Default::default(),
@@ -446,6 +451,7 @@ impl Engine {
             engine.read_notes();
             engine.sparks = crate::sparkline::read_from(&bytes, &engine.sheet_names());
             engine.objects = crate::objects::read_from(&bytes, &engine.sheet_names());
+            engine.scenarios = crate::scenarios::read_from(&bytes, &engine.sheet_names());
             engine.page_setups = crate::print::read_from(&bytes, &engine.sheet_names());
             engine.protections = crate::protection::read_from(&bytes, &engine.sheet_names());
             engine.pivots = crate::pivot_sheet::read_from(&bytes);
@@ -501,6 +507,7 @@ impl Engine {
         let buffer = crate::protection::write_into(buffer, &self.sheet_names(), &self.protections)?;
         let buffer = crate::pivot_sheet::write_into(buffer, &self.pivots)?;
         let buffer = charts::write_into(buffer, &self.sheet_names(), &with_data)?;
+        let buffer = crate::scenarios::write_into(buffer, &self.sheet_names(), &self.scenarios)?;
         let buffer = crate::objects::write_into(buffer, &self.sheet_names(), &self.objects)?;
         let buffer = crate::notes::write_into(buffer, &self.sheet_names(), &self.notes)?;
         let buffer = crate::sparkline::write_into(buffer, &self.sheet_names(), &self.sparks)?;
@@ -559,6 +566,7 @@ impl Engine {
         self.drop_notes_of(sheet);
         self.drop_sparks_of(sheet);
         self.drop_objects_of(sheet);
+        self.drop_scenarios_of(sheet);
         self.drop_protection_of(sheet);
         self.drop_pivots_of(sheet);
         self.charts.retain(|chart| chart.sheet != sheet);
@@ -1280,6 +1288,7 @@ impl Engine {
             self.follow_notes(sheet, rows, index, count, insert);
             self.follow_sparks(sheet, rows, index, count, insert);
             self.follow_objects(sheet, rows, index, count, insert);
+            self.follow_scenarios(sheet, rows, index, count, insert);
             // A mudança e o que as tabelas dinâmicas refizeram voltam juntas no desfazer.
             self.model.group_undo_since(depth);
             self.note_state();
@@ -2718,6 +2727,34 @@ mod tests {
         // Quem usa A1 (linha 0 coluna 0): B1 e a fórmula da outra planilha.
         assert_eq!(rows(e.dependents(0, 0, 0).unwrap()), [(0, 1, 0, 1, 1), (1, 0, 0, 1, 1)]);
         assert_eq!(rows(e.dependents(0, 0, 1).unwrap()), [(0, 1, 0, 1, 1)]);
+    }
+
+    #[test]
+    fn scenarios_apply_undo_and_survive_saving() {
+        let mut e = engine(&[(0, 0, "100"), (0, 1, "texto"), (1, 0, "=A1*2")]);
+        e.save_scenario(0, "Base", &[(0, 0), (0, 1)], "ponto de partida").unwrap();
+        e.set_cell(0, 0, 0, "500").unwrap();
+        e.set_cell(0, 0, 1, "outro").unwrap();
+        e.save_scenario(0, "Alto", &[(0, 0), (0, 1)], "").unwrap();
+        assert_eq!(e.scenarios(0).len(), 2);
+        assert_eq!(e.apply_scenario(0, "Base").unwrap(), 2);
+        assert_eq!((shown(&e, 0, 0), shown(&e, 1, 0)), ("100".to_string(), "200".to_string()));
+        e.undo().unwrap();
+        assert_eq!(shown(&e, 0, 0), "500");
+        assert!(e.save_scenario(0, " ", &[(0, 0)], "").is_err());
+        assert!(e.save_scenario(0, "X", &[], "").is_err());
+
+        let path = temp_xlsx("scenarios");
+        e.save(&path).unwrap();
+        let mut back = Engine::open(&path).unwrap();
+        assert_eq!(back.scenarios(0).len(), 2);
+        assert_eq!(back.scenarios(0)[0].comment, "ponto de partida");
+        back.apply_scenario(0, "Base").unwrap();
+        assert_eq!((shown(&back, 0, 0), shown(&back, 0, 1)), ("100".to_string(), "texto".to_string()));
+        e.delete_scenario(0, "Alto").unwrap();
+        assert_eq!(e.scenarios(0).len(), 1);
+        e.undo().unwrap();
+        assert_eq!(e.scenarios(0).len(), 2);
     }
 
     #[test]
