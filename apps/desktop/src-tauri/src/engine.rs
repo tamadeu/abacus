@@ -377,6 +377,8 @@ pub struct Engine {
     pub(crate) objects: Vec<crate::objects::Object>,
     /// Cenários; o motor não os conhece.
     pub(crate) scenarios: Vec<crate::scenarios::Scenario>,
+    /// Grupos de linhas e colunas; o motor só sabe ocultar.
+    pub(crate) groups: Vec<crate::groups::Group>,
     /// Tabelas dinâmicas; o motor não as conhece.
     pub(crate) pivots: Vec<crate::pivot::Pivot>,
     /// O que o motor não guarda (tabelas dinâmicas, gráficos, validações) em cada ponto do desfazer.
@@ -397,6 +399,7 @@ pub(crate) struct Snapshot {
     pub sparks: Vec<crate::sparkline::Sparkline>,
     pub objects: Vec<crate::objects::Object>,
     pub scenarios: Vec<crate::scenarios::Scenario>,
+    pub groups: Vec<crate::groups::Group>,
 }
 
 /// Um gráfico com os dados que ele mostra agora.
@@ -420,6 +423,7 @@ impl Engine {
             sparks: Vec::new(),
             objects: Vec::new(),
             scenarios: Vec::new(),
+            groups: Vec::new(),
             pivots: Vec::new(),
             snaps: Default::default(),
             page_setups: Default::default(),
@@ -442,6 +446,7 @@ impl Engine {
             sparks: Vec::new(),
             objects: Vec::new(),
             scenarios: Vec::new(),
+            groups: Vec::new(),
             pivots: Vec::new(),
             snaps: Default::default(),
             page_setups: Default::default(),
@@ -454,6 +459,8 @@ impl Engine {
             engine.sparks = crate::sparkline::read_from(&bytes, &engine.sheet_names());
             engine.objects = crate::objects::read_from(&bytes, &engine.sheet_names());
             engine.scenarios = crate::scenarios::read_from(&bytes, &engine.sheet_names());
+            engine.groups = crate::groups::read_from(&bytes, &engine.sheet_names());
+            engine.refresh_group_collapsed();
             engine.page_setups = crate::print::read_from(&bytes, &engine.sheet_names());
             engine.protections = crate::protection::read_from(&bytes, &engine.sheet_names());
             engine.pivots = crate::pivot_sheet::read_from(&bytes);
@@ -510,6 +517,7 @@ impl Engine {
         let buffer = crate::pivot_sheet::write_into(buffer, &self.pivots)?;
         let buffer = charts::write_into(buffer, &self.sheet_names(), &with_data)?;
         let buffer = crate::scenarios::write_into(buffer, &self.sheet_names(), &self.scenarios)?;
+        let buffer = crate::groups::write_into(buffer, &self.sheet_names(), &self.groups)?;
         let buffer = crate::objects::write_into(buffer, &self.sheet_names(), &self.objects)?;
         let buffer = crate::notes::write_into(buffer, &self.sheet_names(), &self.notes)?;
         let buffer = crate::sparkline::write_into(buffer, &self.sheet_names(), &self.sparks)?;
@@ -608,6 +616,7 @@ impl Engine {
         self.drop_sparks_of(sheet);
         self.drop_objects_of(sheet);
         self.drop_scenarios_of(sheet);
+        self.drop_groups_of(sheet);
         self.drop_protection_of(sheet);
         self.drop_pivots_of(sheet);
         self.charts.retain(|chart| chart.sheet != sheet);
@@ -965,7 +974,7 @@ impl Engine {
 
     /// Sequências de linhas ou colunas ocultas entre `start` e `end` (a
     /// partir de um, como no IronCalc).
-    fn hidden_runs(&self, sheet: u32, axis: Axis, start: i32, end: i32) -> Result<Vec<(i32, i32)>, String> {
+    pub(crate) fn hidden_runs(&self, sheet: u32, axis: Axis, start: i32, end: i32) -> Result<Vec<(i32, i32)>, String> {
         let worksheet = self.model.get_model().workbook.worksheet(sheet)?;
         let mut runs: Vec<(i32, i32)> = match axis {
             Axis::Rows => worksheet.rows.iter().filter(|row| row.hidden).map(|row| (row.r, row.r)).collect(),
@@ -1330,6 +1339,7 @@ impl Engine {
             self.follow_sparks(sheet, rows, index, count, insert);
             self.follow_objects(sheet, rows, index, count, insert);
             self.follow_scenarios(sheet, rows, index, count, insert);
+            self.follow_groups(sheet, rows, index, count, insert);
             // A mudança e o que as tabelas dinâmicas refizeram voltam juntas no desfazer.
             self.model.group_undo_since(depth);
             self.note_state();
@@ -2796,6 +2806,40 @@ mod tests {
         assert_eq!(e.scenarios(0).len(), 1);
         e.undo().unwrap();
         assert_eq!(e.scenarios(0).len(), 2);
+    }
+
+    #[test]
+    fn row_and_column_groups_collapse_follow_structure_undo_and_survive_saving() {
+        let mut e = engine(&[(0, 0, "a"), (0, 5, "b"), (3, 0, "c")]);
+        e.group(0, Axis::Rows, 1, 3).unwrap();
+        e.group(0, Axis::Rows, 2, 1).unwrap();
+        e.group(0, Axis::Cols, 1, 2).unwrap();
+        assert!(e.group(0, Axis::Rows, 3, 3).is_err());
+        assert_eq!(e.groups(0).len(), 3);
+        e.set_group_collapsed(0, Axis::Rows, 1, 3, true).unwrap();
+        assert!(e.model.get_model().is_row_hidden(0, 3).unwrap());
+        e.undo().unwrap();
+        assert!(!e.model.get_model().is_row_hidden(0, 3).unwrap());
+        assert!(!e.groups(0)[0].collapsed);
+        e.set_group_collapsed(0, Axis::Rows, 1, 3, true).unwrap();
+
+        let path = temp_xlsx("groups");
+        e.save(&path).unwrap();
+        let mut back = Engine::open(&path).unwrap();
+        let rows: Vec<_> = back.groups(0).into_iter().filter(|g| g.rows).collect();
+        assert_eq!(rows.len(), 2);
+        assert!(rows.iter().any(|g| (g.first, g.last, g.collapsed) == (1, 3, true)));
+        assert!(rows.iter().any(|g| (g.first, g.last) == (2, 2)));
+        let cols: Vec<_> = back.groups(0).into_iter().filter(|g| !g.rows).collect();
+        assert_eq!(cols.len(), 1);
+        assert_eq!((cols[0].first, cols[0].last), (1, 2));
+
+        back.set_all_groups_collapsed(0, false).unwrap();
+        assert!(!back.model.get_model().is_row_hidden(0, 3).unwrap());
+        back.change_structure(0, Structure::InsertRows, 0, 1).unwrap();
+        assert_eq!((back.groups(0)[0].first, back.groups(0)[0].last), (2, 4));
+        back.ungroup(0, Axis::Rows, 2, 1).unwrap();
+        assert_eq!(back.groups(0).len(), 2);
     }
 
     #[test]

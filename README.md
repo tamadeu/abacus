@@ -90,6 +90,10 @@ Projeto no início. O que já funciona:
 - Mostrar fórmulas (aba Fórmulas, Ctrl+`): exibe as fórmulas na grade.
 - Abas de planilha (botão direito): cor da aba, ocultar e reexibir planilhas;
   tudo vai e volta no `.xlsx` e entra no desfazer.
+- Estrutura de tópicos (aba Dados): Agrupar e Desagrupar linhas ou colunas,
+  com níveis; o marcador ± no cabeçalho recolhe e expande, e há Recolher tudo e
+  Expandir tudo. Seguem inserções e exclusões, entram no desfazer e vão e
+  voltam no `.xlsx` (`outlineLevel`).
 - Colar especial (Ctrl+Alt+V): tudo, só valores, valores e formatos ou só
   formatos; operação (somar, subtrair, multiplicar, dividir) sobre o destino;
   ignorar vazias e transpor.

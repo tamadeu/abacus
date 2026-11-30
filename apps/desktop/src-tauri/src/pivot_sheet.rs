@@ -601,6 +601,7 @@ impl Engine {
             sparks: self.sparks.clone(),
             objects: self.objects.clone(),
             scenarios: self.scenarios.clone(),
+            groups: self.groups.clone(),
         }
     }
 
@@ -613,7 +614,8 @@ impl Engine {
             && snap.notes.is_empty()
             && snap.sparks.is_empty()
             && snap.objects.is_empty()
-            && snap.scenarios.is_empty())
+            && snap.scenarios.is_empty()
+            && snap.groups.is_empty())
         {
             self.snaps.insert(0, snap);
         }
@@ -630,6 +632,7 @@ impl Engine {
             && snap.sparks.is_empty()
             && snap.objects.is_empty()
             && snap.scenarios.is_empty()
+            && snap.groups.is_empty()
         {
             return;
         }
@@ -653,6 +656,7 @@ impl Engine {
             self.sparks = snap.sparks.clone();
             self.objects = snap.objects.clone();
             self.scenarios = snap.scenarios.clone();
+            self.groups = snap.groups.clone();
         }
     }
 

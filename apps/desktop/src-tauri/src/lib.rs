@@ -7,6 +7,7 @@ mod charts;
 mod clipboard_html;
 mod conditional;
 mod engine;
+mod groups;
 mod html_paste;
 mod links;
 mod names;
@@ -508,6 +509,38 @@ fn hidden_sheets(state: State<'_, AppState>) -> Result<Vec<SheetInfo>, String> {
 }
 
 #[tauri::command]
+fn get_groups(state: State<'_, AppState>, sheet: u32) -> Result<Vec<groups::Group>, String> {
+    state.with(|engine| Ok(engine.groups(sheet)))
+}
+
+#[tauri::command]
+fn group_cells(state: State<'_, AppState>, sheet: u32, axis: Axis, first: u32, count: u32) -> Result<(), String> {
+    state.with(|engine| engine.group(sheet, axis, first, count))
+}
+
+#[tauri::command]
+fn ungroup_cells(state: State<'_, AppState>, sheet: u32, axis: Axis, first: u32, count: u32) -> Result<(), String> {
+    state.with(|engine| engine.ungroup(sheet, axis, first, count))
+}
+
+#[tauri::command]
+fn collapse_group(
+    state: State<'_, AppState>,
+    sheet: u32,
+    axis: Axis,
+    first: u32,
+    last: u32,
+    collapsed: bool,
+) -> Result<(), String> {
+    state.with(|engine| engine.set_group_collapsed(sheet, axis, first, last, collapsed))
+}
+
+#[tauri::command]
+fn collapse_all_groups(state: State<'_, AppState>, sheet: u32, collapsed: bool) -> Result<(), String> {
+    state.with(|engine| engine.set_all_groups_collapsed(sheet, collapsed))
+}
+
+#[tauri::command]
 fn delete_sheet(state: State<'_, AppState>, sheet: u32) -> Result<(), String> {
     state.with(|engine| engine.delete_sheet(sheet))
 }
@@ -965,6 +998,11 @@ pub fn run() {
             hide_sheet,
             unhide_sheet,
             hidden_sheets,
+            get_groups,
+            group_cells,
+            ungroup_cells,
+            collapse_group,
+            collapse_all_groups,
             find_cells,
             replace_cell,
             replace_all,

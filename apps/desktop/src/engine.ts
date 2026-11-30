@@ -187,6 +187,13 @@ export interface RefRange {
   range: Range;
 }
 
+export interface Group {
+  rows: boolean;
+  first: number;
+  last: number;
+  collapsed: boolean;
+}
+
 export interface Scenario {
   name: string;
   comment: string;
@@ -664,6 +671,11 @@ export interface Engine {
   removeDuplicates(sheet: number, range: Range, columns: number[], hasHeader: boolean): Promise<[number, number]>;
   findSpecial(sheet: number, range: Range, kind: SpecialKind): Promise<CellPos[]>;
   scenarios(sheet: number): Promise<Scenario[]>;
+  groups(sheet: number): Promise<Group[]>;
+  group(sheet: number, axis: "rows" | "cols", first: number, count: number): Promise<void>;
+  ungroup(sheet: number, axis: "rows" | "cols", first: number, count: number): Promise<void>;
+  collapseGroup(sheet: number, axis: "rows" | "cols", first: number, last: number, collapsed: boolean): Promise<void>;
+  collapseAllGroups(sheet: number, collapsed: boolean): Promise<void>;
   saveScenario(sheet: number, name: string, cells: [number, number][], comment: string): Promise<void>;
   applyScenario(sheet: number, name: string): Promise<number>;
   deleteScenario(sheet: number, name: string): Promise<void>;
@@ -990,6 +1002,26 @@ class TauriEngine implements Engine {
 
   removeDuplicates(sheet: number, range: Range, columns: number[], hasHeader: boolean): Promise<[number, number]> {
     return invoke("remove_duplicates", { sheet, range, columns, hasHeader });
+  }
+
+  groups(sheet: number): Promise<Group[]> {
+    return invoke("get_groups", { sheet });
+  }
+
+  group(sheet: number, axis: "rows" | "cols", first: number, count: number): Promise<void> {
+    return invoke("group_cells", { sheet, axis, first, count });
+  }
+
+  ungroup(sheet: number, axis: "rows" | "cols", first: number, count: number): Promise<void> {
+    return invoke("ungroup_cells", { sheet, axis, first, count });
+  }
+
+  collapseGroup(sheet: number, axis: "rows" | "cols", first: number, last: number, collapsed: boolean): Promise<void> {
+    return invoke("collapse_group", { sheet, axis, first, last, collapsed });
+  }
+
+  collapseAllGroups(sheet: number, collapsed: boolean): Promise<void> {
+    return invoke("collapse_all_groups", { sheet, collapsed });
   }
 
   scenarios(sheet: number): Promise<Scenario[]> {
@@ -1496,6 +1528,15 @@ class PreviewEngine implements Engine {
   async textToColumns(): Promise<Range> {
     throw new Error("não há Texto para colunas na prévia");
   }
+
+  async groups(): Promise<Group[]> {
+    return [];
+  }
+
+  async group(): Promise<void> {}
+  async ungroup(): Promise<void> {}
+  async collapseGroup(): Promise<void> {}
+  async collapseAllGroups(): Promise<void> {}
 
   async scenarios(): Promise<Scenario[]> {
     return [];

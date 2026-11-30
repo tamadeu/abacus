@@ -9,6 +9,7 @@ import {
   type CellView,
   type ShapeName,
   type ObjectView,
+  type Group,
   type SparkView,
   type Note,
   type ChartInfo,
@@ -225,6 +226,10 @@ let links = new Map<string, CellLink>();
 let notes = new Map<string, Note>();
 /** Minigráficos da planilha aberta. */
 let sparks: SparkView[] = [];
+/** Grupos de linhas e colunas da planilha aberta. */
+let groups: Group[] = [];
+/** Marcadores ± dos grupos, desenhados nos cabeçalhos, para o clique. */
+let groupHits: { x: number; y: number; group: Group }[] = [];
 /** Mostra as fórmulas em vez dos resultados (Ctrl+`). */
 let showFormulas = false;
 /** Setas da auditoria de fórmulas: de um intervalo para uma célula, numa planilha. */
@@ -983,6 +988,8 @@ function draw() {
     if (rowHeight === 0 && rowHeights[index - 1] !== 0) ctx.fillRect(6, rowY[index] - 1, HEADER_WIDTH - 12, 3);
   });
 
+  drawGroupMarks();
+
   // Divisa da parte congelada
   ctx.strokeStyle = COLORS.frozenLine;
   ctx.lineWidth = 1;
@@ -1339,6 +1346,7 @@ async function refresh() {
     charts = await engine.charts(sheet);
     validations = await engine.validations(sheet);
     sparks = await engine.sparklines(sheet);
+    groups = await engine.groups(sheet);
     objects.load(await engine.objects(sheet));
     notes = new Map((await engine.notes(sheet)).map((note) => [key(note.col, note.row), note]));
     links = new Map((await engine.links(sheet)).map((link) => [key(link.col, link.row), link]));
@@ -2361,6 +2369,58 @@ async function resize(grip: Grip, size: number) {
 }
 
 /** Cabeçalho sob um ponto do canvas: de coluna, de linha, o canto, ou nenhum. */
+/** Marcadores ± dos grupos: ficam no cabeçalho da linha ou coluna logo após o grupo. */
+const GROUP_MARK = 11;
+function drawGroupMarks() {
+  groupHits = [];
+  for (const group of groups) {
+    const next = group.last + 1;
+    let x: number;
+    let y: number;
+    if (group.rows) {
+      if (!rowOnScreen(next) || rowHeights[rowBand(next)] < GROUP_MARK + 2) continue;
+      x = 2;
+      y = rowY[rowBand(next)] + 2;
+    } else {
+      if (!colOnScreen(next) || colWidths[colBand(next)] < GROUP_MARK + 14) continue;
+      x = colX[colBand(next)] + 2;
+      y = 2;
+    }
+    ctx.strokeStyle = COLORS.muted;
+    ctx.fillStyle = COLORS.header;
+    ctx.lineWidth = 1;
+    ctx.fillRect(x, y, GROUP_MARK, GROUP_MARK);
+    ctx.strokeRect(x + 0.5, y + 0.5, GROUP_MARK - 1, GROUP_MARK - 1);
+    ctx.beginPath();
+    ctx.moveTo(x + 3, y + GROUP_MARK / 2);
+    ctx.lineTo(x + GROUP_MARK - 3, y + GROUP_MARK / 2);
+    if (group.collapsed) {
+      ctx.moveTo(x + GROUP_MARK / 2, y + 3);
+      ctx.lineTo(x + GROUP_MARK / 2, y + GROUP_MARK - 3);
+    }
+    ctx.stroke();
+    groupHits.push({ x, y, group });
+  }
+}
+
+/** Recolhe ou expande o grupo, ou desfaz a seleção. */
+async function toggleGroup(group: Group) {
+  const axis = group.rows ? "rows" : "cols";
+  await change(group.collapsed ? "expandir o grupo" : "recolher o grupo", () =>
+    engine.collapseGroup(sheet, axis, group.first, group.last, !group.collapsed),
+  );
+}
+
+/** Agrupar, desagrupar, recolher e expandir tudo. Colunas inteiras selecionadas agrupam colunas; senão, as linhas. */
+async function groupAction(action: string) {
+  const range = selectedRange();
+  const axis = range.rows === MAX_ROWS && range.cols !== MAX_COLS ? "cols" : "rows";
+  const [first, count] = axis === "rows" ? [range.row, range.rows] : [range.col, range.cols];
+  if (action === "group") await change("agrupar", () => engine.group(sheet, axis, first, count));
+  else if (action === "ungroup") await change("desagrupar", () => engine.ungroup(sheet, axis, first, count));
+  else await change(action === "collapse-all" ? "recolher tudo" : "expandir tudo", () => engine.collapseAllGroups(sheet, action === "collapse-all"));
+}
+
 function headerAt(px: number, py: number): "col" | "row" | "corner" | null {
   if (px < HEADER_WIDTH && py < HEADER_HEIGHT) return "corner";
   if (py < HEADER_HEIGHT) return "col";
@@ -2699,6 +2759,13 @@ canvas.addEventListener("pointerdown", (event) => {
   if (event.button !== 0) return;
   const { px, py } = pointerAt(event);
   lastPointer = { px, py };
+  const groupMark = groupHits.find(
+    (hit) => px >= hit.x && px <= hit.x + GROUP_MARK && py >= hit.y && py <= hit.y + GROUP_MARK,
+  );
+  if (groupMark) {
+    void toggleGroup(groupMark.group);
+    return;
+  }
   const grip = gripAt(px, py);
   if (grip) {
     resizing = grip;
@@ -3714,6 +3781,7 @@ function runAction(action: string, at: { left: number; top: number }) {
   else if (action === "remove-duplicates") dataTools.removeDuplicates();
   else if (action === "go-to-special") dataTools.goToSpecial();
   else if (action === "toggle-formulas") toggleFormulas();
+  else if (["group", "ungroup", "collapse-all", "expand-all"].includes(action)) void groupAction(action);
   else if (action === "trace-precedents") void traceFormula("precedents");
   else if (action === "trace-dependents") void traceFormula("dependents");
   else if (action === "trace-clear") {
