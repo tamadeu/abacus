@@ -367,6 +367,8 @@ pub struct Engine {
     pub(crate) charts: Vec<Chart>,
     /// Regras de validação de dados; o motor não as conhece.
     pub(crate) validations: Vec<crate::validation::Validation>,
+    /// Notas das células; o motor não as edita.
+    pub(crate) notes: Vec<crate::notes::Note>,
     /// Tabelas dinâmicas; o motor não as conhece.
     pub(crate) pivots: Vec<crate::pivot::Pivot>,
     /// O que o motor não guarda (tabelas dinâmicas, gráficos, validações) em cada ponto do desfazer.
@@ -383,6 +385,7 @@ pub(crate) struct Snapshot {
     pub pivots: Vec<crate::pivot::Pivot>,
     pub charts: Vec<Chart>,
     pub validations: Vec<crate::validation::Validation>,
+    pub notes: Vec<crate::notes::Note>,
 }
 
 /// Um gráfico com os dados que ele mostra agora.
@@ -402,6 +405,7 @@ impl Engine {
             copied: None,
             charts: Vec::new(),
             validations: Vec::new(),
+            notes: Vec::new(),
             pivots: Vec::new(),
             snaps: Default::default(),
             page_setups: Default::default(),
@@ -420,6 +424,7 @@ impl Engine {
             copied: None,
             charts: Vec::new(),
             validations: Vec::new(),
+            notes: Vec::new(),
             pivots: Vec::new(),
             snaps: Default::default(),
             page_setups: Default::default(),
@@ -428,6 +433,7 @@ impl Engine {
         if let Ok(bytes) = fs::read(path) {
             engine.charts = charts::read_from(&bytes, &engine.sheet_names());
             engine.validations = crate::validation::read_from(&bytes, &engine.sheet_names());
+            engine.read_notes();
             engine.page_setups = crate::print::read_from(&bytes, &engine.sheet_names());
             engine.protections = crate::protection::read_from(&bytes, &engine.sheet_names());
             engine.pivots = crate::pivot_sheet::read_from(&bytes);
@@ -483,6 +489,7 @@ impl Engine {
         let buffer = crate::protection::write_into(buffer, &self.sheet_names(), &self.protections)?;
         let buffer = crate::pivot_sheet::write_into(buffer, &self.pivots)?;
         let buffer = charts::write_into(buffer, &self.sheet_names(), &with_data)?;
+        let buffer = crate::notes::write_into(buffer, &self.sheet_names(), &self.notes)?;
         let buffer = self.write_native_pivots(buffer)?;
         // Grava num arquivo temporário e troca no fim, para uma falha no meio
         // do caminho não estragar o arquivo que já existia.
@@ -535,6 +542,7 @@ impl Engine {
         self.model.delete_sheet(sheet)?;
         // Os gráficos da planilha somem com ela; os das seguintes sobem um índice.
         self.drop_validations_of(sheet);
+        self.drop_notes_of(sheet);
         self.drop_protection_of(sheet);
         self.drop_pivots_of(sheet);
         self.charts.retain(|chart| chart.sheet != sheet);
@@ -1253,6 +1261,7 @@ impl Engine {
             let (index, count) = (index as u32 - 1, count as u32);
             self.charts.retain_mut(|chart| chart.sheet != sheet || chart.follow(rows, index, count, insert));
             self.follow_pivots(sheet, rows, index, count, insert);
+            self.follow_notes(sheet, rows, index, count, insert);
             // A mudança e o que as tabelas dinâmicas refizeram voltam juntas no desfazer.
             self.model.group_undo_since(depth);
             self.note_state();
@@ -2620,6 +2629,32 @@ mod tests {
         assert!(e.text_to_columns(0, range(0, 0, 2, 1), &Split::Fixed { at: vec![1] }).is_err());
         e.undo().unwrap();
         assert_eq!(shown(&e, 0, 0), "a  b   c");
+    }
+
+    #[test]
+    fn notes_follow_structure_undo_and_survive_saving() {
+        let mut e = engine(&[(0, 0, "a"), (0, 3, "b")]);
+        e.set_note(0, 0, 3, "olá & <tchau>").unwrap();
+        e.set_note(0, 1, 1, "outra").unwrap();
+        e.change_structure(0, Structure::InsertRows, 2, 2).unwrap();
+        let rows: Vec<u32> = e.notes(0).iter().map(|n| n.row).collect();
+        assert_eq!(rows, [1, 5]);
+        e.undo().unwrap();
+        assert_eq!(e.notes(0).iter().map(|n| n.row).collect::<Vec<_>>(), [1, 3]);
+        e.change_structure(0, Structure::DeleteRows, 3, 1).unwrap();
+        assert_eq!(e.notes(0).len(), 1);
+        e.undo().unwrap();
+        e.set_note(0, 1, 1, "").unwrap();
+        assert_eq!(e.notes(0).len(), 1);
+        e.undo().unwrap();
+        assert_eq!(e.notes(0).len(), 2);
+
+        let path = temp_xlsx("notes");
+        e.save(&path).unwrap();
+        let back = Engine::open(&path).unwrap();
+        let notes = back.notes(0);
+        assert_eq!(notes.len(), 2);
+        assert_eq!((notes[1].row, notes[1].col, notes[1].text.as_str()), (3, 0, "olá & <tchau>"));
     }
 
     #[test]

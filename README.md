@@ -66,6 +66,9 @@ Projeto no início. O que já funciona:
   F3 / Shift+F3 percorre as marcadas.
 - Hiperlinks (Ctrl+K, aba Inserir): página, e-mail, arquivo ou local do próprio
   documento, com texto e dica. Ctrl+clique abre; gravam e leem do `.xlsx`.
+- Notas nas células (Shift+F2, aba Revisão): triângulo vermelho, texto ao passar
+  o mouse; acompanham linhas e colunas inseridas ou excluídas, entram no
+  desfazer e são gravadas e lidas no `.xlsx`.
 - Colar especial (Ctrl+Alt+V): tudo, só valores, valores e formatos ou só
   formatos; operação (somar, subtrair, multiplicar, dividir) sobre o destino;
   ignorar vazias e transpor.

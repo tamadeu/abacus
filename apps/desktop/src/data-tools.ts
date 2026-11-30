@@ -4,6 +4,8 @@ interface Deps {
   engine: Engine;
   sheet: () => number;
   selection: () => Range;
+  /** O texto da nota da célula, se houver. */
+  noteAt: (col: number, row: number) => string | undefined;
   /** O link da célula, se houver. */
   linkAt: (col: number, row: number) => CellLink | undefined;
   /** O texto da célula (para os títulos das colunas). */
@@ -513,5 +515,52 @@ export function setupDataTools(deps: Deps) {
     );
   }
 
-  return { pasteSpecial, textToColumns, removeDuplicates, goToSpecial, hyperlink };
+  // -- Notas ----------------------------------------------------------------
+
+  function note(col: number, row: number) {
+    const existing = deps.noteAt(col, row);
+    let saved = false;
+    open(
+      existing === undefined ? "Nova nota" : "Editar nota",
+      (body, error) => {
+        const text = el("textarea", "dlg-note");
+        text.rows = 6;
+        text.value = existing ?? "";
+        body.append(text);
+        setTimeout(() => text.focus(), 0);
+        return async () => {
+          if (!(await deps.flush())) return false;
+          try {
+            await deps.engine.setNote(deps.sheet(), col, row, text.value);
+          } catch (e) {
+            error(String(e));
+            return false;
+          }
+          saved = true;
+          return true;
+        };
+      },
+      async () => {
+        if (!saved) return;
+        deps.status("Nota salva");
+        await deps.changed();
+      },
+    );
+  }
+
+  async function deleteNote(col: number, row: number) {
+    if (deps.noteAt(col, row) === undefined) {
+      deps.status("A célula não tem nota");
+      return;
+    }
+    try {
+      await deps.engine.setNote(deps.sheet(), col, row, "");
+      deps.status("Nota excluída");
+      await deps.changed();
+    } catch (e) {
+      deps.status(String(e));
+    }
+  }
+
+  return { pasteSpecial, textToColumns, removeDuplicates, goToSpecial, hyperlink, note, deleteNote };
 }

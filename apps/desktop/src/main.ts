@@ -7,6 +7,7 @@ import {
   type BorderKind,
   type CellLink,
   type CellView,
+  type Note,
   type ChartInfo,
   type ChartKind,
   type Direction,
@@ -216,6 +217,8 @@ let pivotMarks: PivotMark[] = [];
 let validations: Validation[] = [];
 /** Hiperlinks da planilha aberta, por "coluna,linha". */
 let links = new Map<string, CellLink>();
+/** Notas da planilha aberta, por "coluna,linha". */
+let notes = new Map<string, Note>();
 /** Arquivo aberto, ou `null` para uma pasta nova. */
 let filePath: string | null = null;
 /** A pasta tem alterações que não estão no arquivo. */
@@ -667,6 +670,20 @@ function draw() {
     if (!colOnScreen(cell.col) || !rowOnScreen(cell.row)) continue;
     const rect = rectOf(blockOf(cell));
     ctx.fillRect(rect.left + 1, rect.top + 1, rect.width - 1, rect.height - 1);
+  }
+
+  // Triângulo vermelho das células com nota
+  ctx.fillStyle = "#d92d20";
+  for (const note of notes.values()) {
+    if (!colOnScreen(note.col) || !rowOnScreen(note.row)) continue;
+    const rect = rectOf(blockOf(note));
+    const right = rect.left + rect.width;
+    ctx.beginPath();
+    ctx.moveTo(right - 7, rect.top + 1);
+    ctx.lineTo(right - 1, rect.top + 1);
+    ctx.lineTo(right - 1, rect.top + 7);
+    ctx.closePath();
+    ctx.fill();
   }
 
   // Bordas, cada uma no lado da sua célula: cima, direita, baixo, esquerda
@@ -1299,6 +1316,7 @@ async function refresh() {
     rowY = edges(rowHeights, HEADER_HEIGHT);
     charts = await engine.charts(sheet);
     validations = await engine.validations(sheet);
+    notes = new Map((await engine.notes(sheet)).map((note) => [key(note.col, note.row), note]));
     links = new Map((await engine.links(sheet)).map((link) => [key(link.col, link.row), link]));
     const pivotList = await engine.pivots(sheet);
     pivotPanel.setKnown(pivotList);
@@ -2684,6 +2702,28 @@ canvas.addEventListener("pointerdown", (event) => {
   })();
 });
 
+const noteTip = document.createElement("div");
+noteTip.className = "note-tip";
+noteTip.hidden = true;
+document.body.append(noteTip);
+
+/** Mostra a nota da célula sob o mouse, se tiver. */
+function showNoteTip(px: number, py: number, event: PointerEvent) {
+  const cell = px >= HEADER_WIDTH && py >= HEADER_HEIGHT ? cellAt(px, py) : null;
+  const note = cell ? notes.get(key(cell.col, cell.row)) : undefined;
+  if (!note) {
+    noteTip.hidden = true;
+    return;
+  }
+  noteTip.textContent = note.author ? `${note.author}:\n${note.text}` : note.text;
+  noteTip.hidden = false;
+  noteTip.style.left = `${Math.min(event.clientX + 14, window.innerWidth - 260)}px`;
+  noteTip.style.top = `${Math.min(event.clientY + 14, window.innerHeight - 120)}px`;
+}
+canvas.addEventListener("pointerleave", () => {
+  noteTip.hidden = true;
+});
+
 canvas.addEventListener("pointermove", (event) => {
   const { px, py } = pointerAt(event);
   if (resizing) {
@@ -2712,6 +2752,7 @@ canvas.addEventListener("pointermove", (event) => {
   const grip = gripAt(px, py);
   const handle = fillHandle();
   const onHandle = handle !== null && Math.abs(px - handle.x) <= HANDLE_GRIP && Math.abs(py - handle.y) <= HANDLE_GRIP;
+  showNoteTip(px, py, event);
   const header = headerAt(px, py);
   const overChart = px >= HEADER_WIDTH && py >= HEADER_HEIGHT ? chartAt(px, py) : null;
   canvas.style.cursor = overChart
@@ -2884,6 +2925,9 @@ canvas.addEventListener("keydown", (event) => {
   } else if (event.key === "F3") {
     event.preventDefault();
     void findStep(!event.shiftKey);
+  } else if (event.key === "F2" && event.shiftKey) {
+    event.preventDefault();
+    dataTools.note(pos.anchor.col, pos.anchor.row);
   } else if (shortcut && letter === "k") {
     event.preventDefault();
     dataTools.hyperlink(pos.anchor.col, pos.anchor.row);
@@ -3397,6 +3441,8 @@ function runAction(action: string, at: { left: number; top: number }) {
   else if (action === "text-to-columns") dataTools.textToColumns();
   else if (action === "remove-duplicates") dataTools.removeDuplicates();
   else if (action === "go-to-special") dataTools.goToSpecial();
+  else if (action === "note-edit") dataTools.note(pos.anchor.col, pos.anchor.row);
+  else if (action === "note-delete") void dataTools.deleteNote(pos.anchor.col, pos.anchor.row);
   else if (action === "hyperlink") dataTools.hyperlink(pos.anchor.col, pos.anchor.row);
   else if (action === "pivot-expand" || action === "pivot-collapse") void foldPivot(action === "pivot-collapse");
   else if (action === "freeze") void freezeAtSelection();
@@ -3531,6 +3577,7 @@ const dataTools = setupDataTools({
   engine,
   sheet: () => sheet,
   selection: selectedRange,
+  noteAt: (col, row) => notes.get(key(col, row))?.text,
   linkAt: (col, row) => links.get(key(col, row)),
   textAt: (col, row) => cells.get(key(col, row))?.display ?? "",
   flush: write,

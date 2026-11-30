@@ -9,6 +9,7 @@ mod engine;
 mod html_paste;
 mod links;
 mod names;
+mod notes;
 mod package;
 mod pivot;
 mod pivot_sheet;
@@ -178,6 +179,18 @@ fn find_special(
     kind: special::Special,
 ) -> Result<Vec<CellPos>, String> {
     state.with(|engine| engine.find_special(sheet, range, kind))
+}
+
+/// Notas da planilha.
+#[tauri::command]
+fn get_notes(state: State<'_, AppState>, sheet: u32) -> Result<Vec<notes::Note>, String> {
+    state.with(|engine| Ok(engine.notes(sheet)))
+}
+
+/// Cria, troca ou (texto vazio) apaga a nota de uma célula.
+#[tauri::command]
+fn set_note(state: State<'_, AppState>, sheet: u32, col: u32, row: u32, text: String) -> Result<(), String> {
+    state.with(|engine| engine.set_note(sheet, col, row, &text))
 }
 
 /// Hiperlinks da planilha.
@@ -721,6 +734,8 @@ pub fn run() {
             change_structure,
             fill_cells,
             find_special,
+            get_notes,
+            set_note,
             get_links,
             set_link,
             remove_link,

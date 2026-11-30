@@ -169,6 +169,13 @@ export interface CellLink {
   dynamic: boolean;
 }
 
+export interface Note {
+  col: number;
+  row: number;
+  text: string;
+  author: string;
+}
+
 export type SpecialKind = "formulas" | "constants" | "numbers" | "text" | "errors" | "blanks";
 
 export type SplitText = { kind: "delimited"; chars: string; merge: boolean } | { kind: "fixed"; at: number[] };
@@ -607,6 +614,8 @@ export interface Engine {
   /** Devolve (removidas, restantes). */
   removeDuplicates(sheet: number, range: Range, columns: number[], hasHeader: boolean): Promise<[number, number]>;
   findSpecial(sheet: number, range: Range, kind: SpecialKind): Promise<CellPos[]>;
+  notes(sheet: number): Promise<Note[]>;
+  setNote(sheet: number, col: number, row: number, text: string): Promise<void>;
   links(sheet: number): Promise<CellLink[]>;
   setLink(sheet: number, col: number, row: number, link: CellLink, label: string | null): Promise<void>;
   removeLink(sheet: number, col: number, row: number): Promise<void>;
@@ -899,6 +908,14 @@ class TauriEngine implements Engine {
 
   removeDuplicates(sheet: number, range: Range, columns: number[], hasHeader: boolean): Promise<[number, number]> {
     return invoke("remove_duplicates", { sheet, range, columns, hasHeader });
+  }
+
+  notes(sheet: number): Promise<Note[]> {
+    return invoke("get_notes", { sheet });
+  }
+
+  setNote(sheet: number, col: number, row: number, text: string): Promise<void> {
+    return invoke("set_note", { sheet, col, row, text });
   }
 
   links(sheet: number): Promise<CellLink[]> {
@@ -1321,6 +1338,14 @@ class PreviewEngine implements Engine {
 
   async textToColumns(): Promise<Range> {
     throw new Error("não há Texto para colunas na prévia");
+  }
+
+  async notes(): Promise<Note[]> {
+    return [];
+  }
+
+  async setNote(): Promise<void> {
+    throw new Error("não há notas na prévia");
   }
 
   async links(): Promise<CellLink[]> {

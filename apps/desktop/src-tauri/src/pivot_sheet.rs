@@ -593,13 +593,18 @@ impl Engine {
     }
 
     fn snapshot(&self) -> Snapshot {
-        Snapshot { pivots: self.pivots.clone(), charts: self.charts.clone(), validations: self.validations.clone() }
+        Snapshot {
+            pivots: self.pivots.clone(),
+            charts: self.charts.clone(),
+            validations: self.validations.clone(),
+            notes: self.notes.clone(),
+        }
     }
 
     /// No arquivo recém-aberto, o que ele trouxe é o ponto de partida do desfazer.
     pub(crate) fn note_opened_state(&mut self) {
         let snap = self.snapshot();
-        if !(snap.pivots.is_empty() && snap.charts.is_empty() && snap.validations.is_empty()) {
+        if !(snap.pivots.is_empty() && snap.charts.is_empty() && snap.validations.is_empty() && snap.notes.is_empty()) {
             self.snaps.insert(0, snap);
         }
     }
@@ -607,7 +612,12 @@ impl Engine {
     /// Guarda o estado deste ponto do desfazer, descartando o de passos já refeitos.
     pub(crate) fn note_state(&mut self) {
         let snap = self.snapshot();
-        if self.snaps.is_empty() && snap.pivots.is_empty() && snap.charts.is_empty() && snap.validations.is_empty() {
+        if self.snaps.is_empty()
+            && snap.pivots.is_empty()
+            && snap.charts.is_empty()
+            && snap.validations.is_empty()
+            && snap.notes.is_empty()
+        {
             return;
         }
         let depth = self.model.undo_depth();
@@ -626,6 +636,7 @@ impl Engine {
             self.pivots = snap.pivots.clone();
             self.charts = snap.charts.clone();
             self.validations = snap.validations.clone();
+            self.notes = snap.notes.clone();
         }
     }
 
