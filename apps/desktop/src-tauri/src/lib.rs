@@ -168,6 +168,17 @@ fn find_cells(state: State<'_, AppState>, sheet: u32, query: String) -> Result<V
     state.with(|engine| engine.find(sheet, &query))
 }
 
+/// Células de um tipo (fórmulas, vazias, erros…) na seleção ou na planilha.
+#[tauri::command]
+fn find_special(
+    state: State<'_, AppState>,
+    sheet: u32,
+    range: Range,
+    kind: special::Special,
+) -> Result<Vec<CellPos>, String> {
+    state.with(|engine| engine.find_special(sheet, range, kind))
+}
+
 /// Troca o texto procurado numa célula. Devolve se havia o que trocar.
 #[tauri::command]
 fn replace_cell(
@@ -677,6 +688,7 @@ pub fn run() {
             set_border,
             change_structure,
             fill_cells,
+            find_special,
             list_cond_rules,
             add_cond_rule,
             update_cond_rule,

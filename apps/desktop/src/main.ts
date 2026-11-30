@@ -2843,6 +2843,12 @@ canvas.addEventListener("keydown", (event) => {
   } else if (shortcut && (letter === "c" || letter === "x")) {
     event.preventDefault();
     void copySelection(letter === "x");
+  } else if (event.key === "F3") {
+    event.preventDefault();
+    void findStep(!event.shiftKey);
+  } else if (shortcut && letter === "g") {
+    event.preventDefault();
+    dataTools.goToSpecial();
   } else if (shortcut && letter === "v" && event.altKey) {
     event.preventDefault();
     void dataTools.pasteSpecial(pos.anchor.col, pos.anchor.row);
@@ -3349,6 +3355,7 @@ function runAction(action: string, at: { left: number; top: number }) {
   else if (action === "paste-special") void dataTools.pasteSpecial(pos.anchor.col, pos.anchor.row);
   else if (action === "text-to-columns") dataTools.textToColumns();
   else if (action === "remove-duplicates") dataTools.removeDuplicates();
+  else if (action === "go-to-special") dataTools.goToSpecial();
   else if (action === "pivot-expand" || action === "pivot-collapse") void foldPivot(action === "pivot-collapse");
   else if (action === "freeze") void freezeAtSelection();
   else if (action === "unfreeze") void change("descongelar", () => engine.setFrozen(sheet, 0, 0));
@@ -3491,6 +3498,12 @@ const dataTools = setupDataTools({
   select: (range) => {
     pos.anchor = { col: range.col, row: range.row };
     pos.focus = { col: range.col + range.cols - 1, row: range.row + range.rows - 1 };
+  },
+  showFound: async (list) => {
+    found = list.map((cell) => ({ col: cell.col, row: cell.row }));
+    foundKeys = new Set(found.map((cell) => key(cell.col, cell.row)));
+    await select(found[0]);
+    draw();
   },
   status: (text) => {
     statusEl.textContent = text;

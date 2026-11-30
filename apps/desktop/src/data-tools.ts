@@ -1,4 +1,4 @@
-import type { Engine, PasteSpecialOptions, Range, SplitText } from "./engine";
+import type { Engine, PasteSpecialOptions, Range, SpecialKind, SplitText } from "./engine";
 
 interface Deps {
   engine: Engine;
@@ -12,6 +12,8 @@ interface Deps {
   changed: () => Promise<void>;
   /** Seleciona um intervalo na grade. */
   select: (range: Range) => void;
+  /** Marca as células encontradas e vai para a primeira. */
+  showFound: (cells: { col: number; row: number }[]) => Promise<void>;
   status: (text: string) => void;
 }
 
@@ -371,5 +373,53 @@ export function setupDataTools(deps: Deps) {
     );
   }
 
-  return { pasteSpecial, textToColumns, removeDuplicates };
+  function goToSpecial() {
+    const range = deps.selection();
+    const id = `gs${counter++}`;
+    const kinds: [SpecialKind, string][] = [
+      ["formulas", "Fórmulas"],
+      ["constants", "Constantes (valores digitados)"],
+      ["numbers", "Números"],
+      ["text", "Texto"],
+      ["errors", "Erros"],
+      ["blanks", "Células vazias"],
+    ];
+    let found: { col: number; row: number }[] | null = null;
+    let label = "";
+    open(
+      "Ir para especial",
+      (body, error) => {
+        const fields = kinds.map(([value, text], i) =>
+          choice(id, "radio", text, value, i === 0),
+        );
+        group(body, range.rows * range.cols === 1 ? "Selecionar na planilha toda" : "Selecionar na seleção", ...fields);
+        return async () => {
+          const chosen = fields.find((f) => f.input.checked)!;
+          label = chosen.label.toLowerCase();
+          try {
+            found = await deps.engine.findSpecial(
+              deps.sheet(),
+              range,
+              chosen.input.value as SpecialKind,
+            );
+          } catch (e) {
+            error(String(e));
+            return false;
+          }
+          return true;
+        };
+      },
+      async () => {
+        if (!found) return;
+        if (found.length === 0) {
+          deps.status(`Nenhuma célula do tipo "${label}" encontrada`);
+          return;
+        }
+        await deps.showFound(found);
+        deps.status(`${found.length} células encontradas (${label}). F3 percorre.`);
+      },
+    );
+  }
+
+  return { pasteSpecial, textToColumns, removeDuplicates, goToSpecial };
 }

@@ -160,6 +160,8 @@ export interface PasteSpecialOptions {
 }
 
 /** Como o Texto para colunas divide o texto. */
+export type SpecialKind = "formulas" | "constants" | "numbers" | "text" | "errors" | "blanks";
+
 export type SplitText = { kind: "delimited"; chars: string; merge: boolean } | { kind: "fixed"; at: number[] };
 
 export interface Pivot {
@@ -595,6 +597,7 @@ export interface Engine {
   textToColumns(sheet: number, range: Range, split: SplitText): Promise<Range>;
   /** Devolve (removidas, restantes). */
   removeDuplicates(sheet: number, range: Range, columns: number[], hasHeader: boolean): Promise<[number, number]>;
+  findSpecial(sheet: number, range: Range, kind: SpecialKind): Promise<CellPos[]>;
   pivotToggle(id: number, axis: "rows" | "cols", key: string[], collapsed: boolean): Promise<Pivot>;
   pivotFoldAll(id: number, axis: "rows" | "cols", collapse: boolean): Promise<Pivot>;
   pivotFields(sheet: number, source: string): Promise<string[]>;
@@ -883,6 +886,10 @@ class TauriEngine implements Engine {
 
   removeDuplicates(sheet: number, range: Range, columns: number[], hasHeader: boolean): Promise<[number, number]> {
     return invoke("remove_duplicates", { sheet, range, columns, hasHeader });
+  }
+
+  findSpecial(sheet: number, range: Range, kind: SpecialKind): Promise<CellPos[]> {
+    return invoke("find_special", { sheet, range, kind });
   }
 
   pivotToggle(id: number, axis: "rows" | "cols", key: string[], collapsed: boolean): Promise<Pivot> {
@@ -1285,6 +1292,10 @@ class PreviewEngine implements Engine {
 
   async textToColumns(): Promise<Range> {
     throw new Error("não há Texto para colunas na prévia");
+  }
+
+  async findSpecial(): Promise<CellPos[]> {
+    return [];
   }
 
   async removeDuplicates(): Promise<[number, number]> {

@@ -61,6 +61,9 @@ Projeto no início. O que já funciona:
   tabela por qualquer campo da origem.
 - Alça de preenchimento continua listas de meses e dias da semana (inteiros ou
   abreviados) em ciclo, mantendo a caixa digitada.
+- Ir para especial (Ctrl+G, aba Página Inicial): marca fórmulas, constantes,
+  números, texto, erros ou células vazias na seleção (ou na planilha toda) e
+  F3 / Shift+F3 percorre as marcadas.
 - Colar especial (Ctrl+Alt+V): tudo, só valores, valores e formatos ou só
   formatos; operação (somar, subtrair, multiplicar, dividir) sobre o destino;
   ignorar vazias e transpor.

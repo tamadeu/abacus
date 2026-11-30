@@ -6,7 +6,7 @@ use std::collections::HashSet;
 use ironcalc::base::cell::CellValue;
 use serde::Deserialize;
 
-use crate::engine::{Engine, FillAxis, Range, area, to_ironcalc};
+use crate::engine::{CellPos, Engine, FillAxis, Range, area, to_ironcalc};
 use crate::pivot_sheet::input_number;
 
 /// O que colar.
@@ -460,4 +460,65 @@ impl Engine {
         self.model.group_undo_since(depth);
         Ok(true)
     }
+}
+
+/// O que o "Ir para especial" procura.
+#[derive(Debug, Clone, Copy, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub enum Special {
+    Formulas,
+    Constants,
+    Numbers,
+    Text,
+    Errors,
+    Blanks,
+}
+
+impl Engine {
+    /// Células da seleção (ou de toda a área usada, se for uma só célula) que
+    /// são do tipo pedido, em ordem de leitura.
+    pub fn find_special(&self, sheet: u32, range: Range, kind: Special) -> Result<Vec<CellPos>, String> {
+        let whole = range.rows * range.cols == 1;
+        let (first_row, first_col, last_row, last_col) = if whole {
+            let (mut rows, mut cols) = (0, 0);
+            for (row, col, _) in self.model.get_model().workbook.worksheet(sheet)?.sheet_data.cells() {
+                rows = rows.max(row);
+                cols = cols.max(col);
+            }
+            (1, 1, rows, cols)
+        } else {
+            let (row0, col0) = to_ironcalc(range.col, range.row)?;
+            (row0, col0, row0 + range.rows as i32 - 1, col0 + range.cols as i32 - 1)
+        };
+        let mut found = Vec::new();
+        for row in first_row..=last_row {
+            for col in first_col..=last_col {
+                let content = self.model.get_cell_content(sheet, row, col)?;
+                let shown = self.model.get_formatted_cell_value(sheet, row, col)?;
+                let formula = content.starts_with('=');
+                let hit = match kind {
+                    Special::Blanks => content.is_empty(),
+                    Special::Formulas => formula,
+                    Special::Constants => !content.is_empty() && !formula,
+                    Special::Errors => is_error(&shown),
+                    Special::Numbers | Special::Text => {
+                        let value = self.model.get_model().get_cell_value_by_index(sheet, row, col)?;
+                        !is_error(&shown)
+                            && matches!(
+                                (kind, value),
+                                (Special::Numbers, CellValue::Number(_)) | (Special::Text, CellValue::String(_))
+                            )
+                    }
+                };
+                if hit {
+                    found.push(CellPos { col: (col - 1) as u32, row: (row - 1) as u32 });
+                }
+            }
+        }
+        Ok(found)
+    }
+}
+
+fn is_error(shown: &str) -> bool {
+    shown.starts_with('#') && (shown.ends_with(['!', '?']) || shown == "#N/A")
 }

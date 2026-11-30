@@ -2623,6 +2623,19 @@ mod tests {
     }
 
     #[test]
+    fn go_to_special_finds_cells_by_kind() {
+        let e = engine(&[(0, 0, "1"), (0, 1, "=A1+1"), (0, 2, "abc"), (1, 0, "=1/0"), (1, 2, "2")]);
+        let find = |range: Range, kind| {
+            e.find_special(0, range, kind).unwrap().iter().map(|c| (c.col, c.row)).collect::<Vec<_>>()
+        };
+        assert_eq!(find(range(0, 0, 1, 1), crate::special::Special::Formulas), [(1, 0), (0, 1)]);
+        assert_eq!(find(range(0, 0, 1, 1), crate::special::Special::Numbers), [(0, 0), (0, 1), (1, 2)]);
+        assert_eq!(find(range(0, 0, 1, 1), crate::special::Special::Text), [(0, 2)]);
+        assert_eq!(find(range(0, 0, 1, 1), crate::special::Special::Errors), [(1, 0)]);
+        assert_eq!(find(range(0, 0, 2, 3), crate::special::Special::Blanks), [(1, 1)]);
+    }
+
+    #[test]
     fn remove_duplicates_keeps_the_first_of_each() {
         let mut e = engine(&[
             (0, 0, "Nome"),
