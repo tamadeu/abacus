@@ -2529,6 +2529,15 @@ mod tests {
     }
 
     #[test]
+    fn aggregate_works_in_portuguese_and_skips_errors() {
+        let mut e = engine(&[(0, 0, "10"), (0, 1, "=1/0"), (0, 2, "20")]);
+        e.set_cell(0, 1, 0, "=AGREGAR(9;6;A1:A3)").unwrap();
+        assert_eq!(shown(&e, 1, 0), "30");
+        e.set_cell(0, 1, 1, "=AGREGAR(9;4;A1:A3)").unwrap();
+        assert_eq!(shown(&e, 1, 1), "#DIV/0!");
+    }
+
+    #[test]
     fn merges_and_unmerges_cells() {
         let mut e = engine(&[(1, 1, "Título")]);
         e.merge(0, range(1, 1, 3, 2)).unwrap();

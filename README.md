@@ -116,6 +116,10 @@ Projeto no início. O que já funciona:
 - As fórmulas e funções do IronCalc, com os nomes do Excel em português,
   incluindo `LET`, `LAMBDA` e matrizes dinâmicas. Arquivos `.xlsx` continuam
   compatíveis: no arquivo as funções ficam gravadas em inglês, como no Excel.
+  São 501 funções, incluindo `AGREGAR` (as 19 funções e as 8 opções de
+  ignorar linhas ocultas, erros e subtotais). Não existem `BAHTTEXT`,
+  `GETPIVOTDATA`, `GROUPBY`, `PIVOTBY`, `IMAGE`, `WEBSERVICE`, `RTD` nem as
+  funções de cubo; `DBCS`, `JIS` e `PHONETIC` devolvem o próprio texto.
 - Números, datas e moeda no formato brasileiro (`18.500,00`, `14/11/2026`,
   `R$ 10,50`).
 
