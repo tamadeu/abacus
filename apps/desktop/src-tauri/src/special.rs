@@ -6,7 +6,7 @@ use std::collections::HashSet;
 use ironcalc::base::cell::CellValue;
 use serde::Deserialize;
 
-use crate::engine::{Engine, Range, area, to_ironcalc};
+use crate::engine::{Engine, FillAxis, Range, area, to_ironcalc};
 use crate::pivot_sheet::input_number;
 
 /// O que colar.
@@ -363,5 +363,101 @@ impl Engine {
         self.model.group_undo_since(depth);
         self.note_state();
         result.map(|()| (removed, kept.len() as u32))
+    }
+}
+
+/// Listas que o preenchimento continua em ciclo (maiúsculas e minúsculas
+/// seguem o que o usuário digitou).
+const LISTS: [&[&str]; 4] = [
+    &[
+        "janeiro",
+        "fevereiro",
+        "março",
+        "abril",
+        "maio",
+        "junho",
+        "julho",
+        "agosto",
+        "setembro",
+        "outubro",
+        "novembro",
+        "dezembro",
+    ],
+    &["jan", "fev", "mar", "abr", "mai", "jun", "jul", "ago", "set", "out", "nov", "dez"],
+    &["domingo", "segunda-feira", "terça-feira", "quarta-feira", "quinta-feira", "sexta-feira", "sábado"],
+    &["dom", "seg", "ter", "qua", "qui", "sex", "sáb"],
+];
+
+fn list_position(text: &str) -> Option<(usize, usize)> {
+    let lower = text.trim().to_lowercase();
+    LISTS.iter().enumerate().find_map(|(l, names)| names.iter().position(|n| *n == lower).map(|p| (l, p)))
+}
+
+fn like_case(model: &str, name: &str) -> String {
+    let model = model.trim();
+    let letters: Vec<char> = model.chars().filter(|c| c.is_alphabetic()).collect();
+    if letters.len() > 1 && letters.iter().all(|c| c.is_uppercase()) {
+        return name.to_uppercase();
+    }
+    if letters.first().is_some_and(|c| c.is_uppercase()) {
+        let mut chars = name.chars();
+        return chars.next().map(|f| f.to_uppercase().collect::<String>() + chars.as_str()).unwrap_or_default();
+    }
+    name.to_string()
+}
+
+impl Engine {
+    /// Continua listas de meses e dias da semana ao arrastar a alça, para
+    /// baixo ou para a direita. Devolve `false` quando a origem não é uma
+    /// lista (aí vale o preenchimento comum).
+    pub(crate) fn fill_list(&mut self, sheet: u32, range: Range, axis: FillAxis, to: u32) -> Result<bool, String> {
+        let (len, lines, end) = match axis {
+            FillAxis::Rows => (range.rows, range.cols, range.row + range.rows),
+            FillAxis::Cols => (range.cols, range.rows, range.col + range.cols),
+        };
+        if to < end {
+            return Ok(false);
+        }
+        let (row0, col0) = to_ironcalc(range.col, range.row)?;
+        let at = |line: u32, step: u32| match axis {
+            FillAxis::Rows => (row0 + step as i32, col0 + line as i32),
+            FillAxis::Cols => (row0 + line as i32, col0 + step as i32),
+        };
+        let mut plans = Vec::new();
+        for line in 0..lines {
+            let mut seen = Vec::new();
+            for step in 0..len {
+                let (r, c) = at(line, step);
+                seen.push(self.model.get_formatted_cell_value(sheet, r, c)?);
+            }
+            let Some((list, first)) = list_position(&seen[0]) else { return Ok(false) };
+            let size = LISTS[list].len();
+            for (n, text) in seen.iter().enumerate() {
+                if list_position(text) != Some((list, (first + n) % size)) {
+                    return Ok(false);
+                }
+            }
+            plans.push((list, first, seen));
+        }
+        let reach = match axis {
+            FillAxis::Rows => Range { rows: to + 1 - range.row, ..range },
+            FillAxis::Cols => Range { cols: to + 1 - range.col, ..range },
+        };
+        self.ensure_unlocked(sheet, reach)?;
+        let depth = self.model.undo_depth();
+        for (line, (list, first, seen)) in plans.iter().enumerate() {
+            for step in len..=(to
+                - match axis {
+                    FillAxis::Rows => range.row,
+                    FillAxis::Cols => range.col,
+                })
+            {
+                let name = LISTS[*list][(first + step as usize) % LISTS[*list].len()];
+                let (r, c) = at(line as u32, step);
+                self.model.set_user_input(sheet, r, c, &like_case(&seen[0], name))?;
+            }
+        }
+        self.model.group_undo_since(depth);
+        Ok(true)
     }
 }

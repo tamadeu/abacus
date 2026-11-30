@@ -59,6 +59,8 @@ Projeto no início. O que já funciona:
   um painel flutuante e arrastável com um botão por item (clique mostra só
   esse item, Ctrl ou Shift soma ou tira itens, e o ⨯ limpa), que filtra a
   tabela por qualquer campo da origem.
+- Alça de preenchimento continua listas de meses e dias da semana (inteiros ou
+  abreviados) em ciclo, mantendo a caixa digitada.
 - Colar especial (Ctrl+Alt+V): tudo, só valores, valores e formatos ou só
   formatos; operação (somar, subtrair, multiplicar, dividir) sobre o destino;
   ignorar vazias e transpor.

@@ -1300,6 +1300,9 @@ impl Engine {
             }
         };
         self.ensure_unlocked(sheet, reach)?;
+        if self.fill_list(sheet, range, axis, to)? {
+            return Ok(());
+        }
         let source = area(sheet, range)?;
         let to = to_i32(to)?.saturating_add(1);
         match axis {
@@ -2746,6 +2749,11 @@ mod tests {
 
         e.undo().unwrap();
         assert!(cell(&e, 2, 0).is_none());
+        // Meses e dias continuam em ciclo, com a caixa digitada.
+        e.fill(0, range(3, 0, 1, 1), FillAxis::Rows, 3).unwrap();
+        assert_eq!([shown(&e, 3, 1), shown(&e, 3, 3)], ["Fev", "Abr"]);
+        e.fill(0, range(3, 0, 1, 1), FillAxis::Rows, 12).unwrap();
+        assert_eq!(shown(&e, 3, 12), "Jan");
         // Destino dentro do próprio intervalo não é um preenchimento.
         assert!(e.fill(0, range(0, 0, 1, 2), FillAxis::Rows, 1).is_err());
     }
