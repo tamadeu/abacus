@@ -371,6 +371,8 @@ pub struct Engine {
     pub(crate) notes: Vec<crate::notes::Note>,
     /// Minigráficos; o motor não os conhece.
     pub(crate) sparks: Vec<crate::sparkline::Sparkline>,
+    /// Imagens e formas; o motor não as conhece.
+    pub(crate) objects: Vec<crate::objects::Object>,
     /// Tabelas dinâmicas; o motor não as conhece.
     pub(crate) pivots: Vec<crate::pivot::Pivot>,
     /// O que o motor não guarda (tabelas dinâmicas, gráficos, validações) em cada ponto do desfazer.
@@ -389,6 +391,7 @@ pub(crate) struct Snapshot {
     pub validations: Vec<crate::validation::Validation>,
     pub notes: Vec<crate::notes::Note>,
     pub sparks: Vec<crate::sparkline::Sparkline>,
+    pub objects: Vec<crate::objects::Object>,
 }
 
 /// Um gráfico com os dados que ele mostra agora.
@@ -410,6 +413,7 @@ impl Engine {
             validations: Vec::new(),
             notes: Vec::new(),
             sparks: Vec::new(),
+            objects: Vec::new(),
             pivots: Vec::new(),
             snaps: Default::default(),
             page_setups: Default::default(),
@@ -430,6 +434,7 @@ impl Engine {
             validations: Vec::new(),
             notes: Vec::new(),
             sparks: Vec::new(),
+            objects: Vec::new(),
             pivots: Vec::new(),
             snaps: Default::default(),
             page_setups: Default::default(),
@@ -440,6 +445,7 @@ impl Engine {
             engine.validations = crate::validation::read_from(&bytes, &engine.sheet_names());
             engine.read_notes();
             engine.sparks = crate::sparkline::read_from(&bytes, &engine.sheet_names());
+            engine.objects = crate::objects::read_from(&bytes, &engine.sheet_names());
             engine.page_setups = crate::print::read_from(&bytes, &engine.sheet_names());
             engine.protections = crate::protection::read_from(&bytes, &engine.sheet_names());
             engine.pivots = crate::pivot_sheet::read_from(&bytes);
@@ -495,6 +501,7 @@ impl Engine {
         let buffer = crate::protection::write_into(buffer, &self.sheet_names(), &self.protections)?;
         let buffer = crate::pivot_sheet::write_into(buffer, &self.pivots)?;
         let buffer = charts::write_into(buffer, &self.sheet_names(), &with_data)?;
+        let buffer = crate::objects::write_into(buffer, &self.sheet_names(), &self.objects)?;
         let buffer = crate::notes::write_into(buffer, &self.sheet_names(), &self.notes)?;
         let buffer = crate::sparkline::write_into(buffer, &self.sheet_names(), &self.sparks)?;
         let buffer = self.write_native_pivots(buffer)?;
@@ -551,6 +558,7 @@ impl Engine {
         self.drop_validations_of(sheet);
         self.drop_notes_of(sheet);
         self.drop_sparks_of(sheet);
+        self.drop_objects_of(sheet);
         self.drop_protection_of(sheet);
         self.drop_pivots_of(sheet);
         self.charts.retain(|chart| chart.sheet != sheet);
@@ -1271,6 +1279,7 @@ impl Engine {
             self.follow_pivots(sheet, rows, index, count, insert);
             self.follow_notes(sheet, rows, index, count, insert);
             self.follow_sparks(sheet, rows, index, count, insert);
+            self.follow_objects(sheet, rows, index, count, insert);
             // A mudança e o que as tabelas dinâmicas refizeram voltam juntas no desfazer.
             self.model.group_undo_since(depth);
             self.note_state();
@@ -2638,6 +2647,58 @@ mod tests {
         assert!(e.text_to_columns(0, range(0, 0, 2, 1), &Split::Fixed { at: vec![1] }).is_err());
         e.undo().unwrap();
         assert_eq!(shown(&e, 0, 0), "a  b   c");
+    }
+
+    #[test]
+    fn pictures_and_shapes_follow_structure_undo_and_survive_saving() {
+        use crate::objects::ShapeKind;
+        // PNG de 1 pixel.
+        let png: Vec<u8> = vec![
+            0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, 0, 0, 0, 0x0D, 0x49, 0x48, 0x44, 0x52, 0, 0, 0, 1, 0, 0, 0,
+            1, 8, 6, 0, 0, 0, 0x1F, 0x15, 0xC4, 0x89, 0, 0, 0, 0x0D, 0x49, 0x44, 0x41, 0x54, 0x78, 0x9C, 0x63, 0xF8,
+            0xFF, 0xFF, 0x3F, 0, 0x05, 0xFE, 0x02, 0xFE, 0xA7, 0x35, 0x81, 0x84, 0, 0, 0, 0, 0x49, 0x45, 0x4E, 0x44,
+            0xAE, 0x42, 0x60, 0x82,
+        ];
+        let mut e = engine(&[(0, 0, "1"), (1, 0, "2"), (0, 1, "3"), (1, 1, "4")]);
+        e.add_chart(0, ChartKind::Column, range(0, 0, 2, 2)).unwrap();
+        let picture = e.add_picture(0, 2, 2, png.clone(), 130.0, 45.0).unwrap();
+        assert_eq!((picture.from_col, picture.from_row), (2, 2));
+        assert!(picture.to_col >= 3 && picture.to_row >= 2);
+        assert!(e.add_picture(0, 0, 0, vec![1, 2, 3], 10.0, 10.0).is_err());
+        let shape = e.add_shape(0, 6, 6, ShapeKind::Ellipse).unwrap();
+        e.update_object(crate::objects::ObjectEdit {
+            id: shape.id,
+            from_col: 6,
+            from_row: 6,
+            to_col: 9,
+            to_row: 9,
+            fill: "#ff0000".into(),
+            line: "#00ff00".into(),
+            text: "oi & tchau".into(),
+        })
+        .unwrap();
+        assert!(e.object_image(picture.id).unwrap().starts_with("data:image/png;base64,"));
+        e.change_structure(0, Structure::InsertRows, 0, 1).unwrap();
+        assert_eq!(e.objects(0)[0].from_row, 3);
+        e.undo().unwrap();
+        assert_eq!(e.objects(0)[0].from_row, 2);
+        e.delete_object(picture.id).unwrap();
+        assert_eq!(e.objects(0).len(), 1);
+        e.undo().unwrap();
+
+        let path = temp_xlsx("objects");
+        e.save(&path).unwrap();
+        let back = Engine::open(&path).unwrap();
+        assert_eq!(back.charts(0).len(), 1);
+        let all = back.objects(0);
+        assert_eq!(all.len(), 2);
+        assert_eq!(all[0].kind, "picture");
+        assert_eq!(
+            (all[1].kind.as_str(), all[1].fill.as_str(), all[1].text.as_str()),
+            ("ellipse", "#ff0000", "oi & tchau")
+        );
+        assert_eq!((all[1].from_col, all[1].to_row), (6, 9));
+        assert_eq!(back.object_image(all[0].id).unwrap(), e.object_image(picture.id).unwrap());
     }
 
     #[test]

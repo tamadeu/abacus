@@ -10,6 +10,7 @@ mod html_paste;
 mod links;
 mod names;
 mod notes;
+mod objects;
 mod package;
 mod pivot;
 mod pivot_sheet;
@@ -180,6 +181,59 @@ fn find_special(
     kind: special::Special,
 ) -> Result<Vec<CellPos>, String> {
     state.with(|engine| engine.find_special(sheet, range, kind))
+}
+
+/// Imagens e formas da planilha.
+#[tauri::command]
+fn get_objects(state: State<'_, AppState>, sheet: u32) -> Result<Vec<objects::ObjectView>, String> {
+    state.with(|engine| Ok(engine.objects(sheet)))
+}
+
+/// A imagem de um objeto, como endereço de dados.
+#[tauri::command]
+fn get_object_image(state: State<'_, AppState>, id: u32) -> Result<String, String> {
+    state.with(|engine| engine.object_image(id))
+}
+
+/// Insere uma imagem; `data` é o arquivo em base64.
+#[tauri::command]
+fn add_picture(
+    state: State<'_, AppState>,
+    sheet: u32,
+    col: u32,
+    row: u32,
+    data: String,
+    width: f64,
+    height: f64,
+) -> Result<objects::ObjectView, String> {
+    use base64::Engine as _;
+    let bytes =
+        base64::engine::general_purpose::STANDARD.decode(data.trim()).map_err(|_| "imagem inválida".to_string())?;
+    state.with(|engine| engine.add_picture(sheet, col, row, bytes, width, height))
+}
+
+/// Insere uma forma.
+#[tauri::command]
+fn add_shape(
+    state: State<'_, AppState>,
+    sheet: u32,
+    col: u32,
+    row: u32,
+    shape: objects::ShapeKind,
+) -> Result<objects::ObjectView, String> {
+    state.with(|engine| engine.add_shape(sheet, col, row, shape))
+}
+
+/// Move, redimensiona ou formata um objeto.
+#[tauri::command]
+fn update_object(state: State<'_, AppState>, edit: objects::ObjectEdit) -> Result<(), String> {
+    state.with(|engine| engine.update_object(edit))
+}
+
+/// Apaga um objeto.
+#[tauri::command]
+fn delete_object(state: State<'_, AppState>, id: u32) -> Result<(), String> {
+    state.with(|engine| engine.delete_object(id))
 }
 
 /// Minigráficos da planilha, com os valores que mostram.
@@ -760,6 +814,12 @@ pub fn run() {
             change_structure,
             fill_cells,
             find_special,
+            get_objects,
+            get_object_image,
+            add_picture,
+            add_shape,
+            update_object,
+            delete_object,
             get_sparklines,
             add_sparklines,
             remove_sparklines,

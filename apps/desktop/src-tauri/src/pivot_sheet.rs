@@ -599,6 +599,7 @@ impl Engine {
             validations: self.validations.clone(),
             notes: self.notes.clone(),
             sparks: self.sparks.clone(),
+            objects: self.objects.clone(),
         }
     }
 
@@ -609,7 +610,8 @@ impl Engine {
             && snap.charts.is_empty()
             && snap.validations.is_empty()
             && snap.notes.is_empty()
-            && snap.sparks.is_empty())
+            && snap.sparks.is_empty()
+            && snap.objects.is_empty())
         {
             self.snaps.insert(0, snap);
         }
@@ -624,6 +626,7 @@ impl Engine {
             && snap.validations.is_empty()
             && snap.notes.is_empty()
             && snap.sparks.is_empty()
+            && snap.objects.is_empty()
         {
             return;
         }
@@ -645,6 +648,7 @@ impl Engine {
             self.validations = snap.validations.clone();
             self.notes = snap.notes.clone();
             self.sparks = snap.sparks.clone();
+            self.objects = snap.objects.clone();
         }
     }
 

@@ -1,9 +1,13 @@
-import type { SparkKind, CellLink, Engine, PasteSpecialOptions, Range, SpecialKind, SplitText } from "./engine";
+import type { ObjectView, ShapeName, SparkKind, CellLink, Engine, PasteSpecialOptions, Range, SpecialKind, SplitText } from "./engine";
 
 interface Deps {
   engine: Engine;
   sheet: () => number;
   selection: () => Range;
+  /** Depois de inserir um objeto: seleciona-o. */
+  objectAdded: (obj: ObjectView) => void;
+  /** Grava as mudanças de um objeto. */
+  saveObject: (obj: ObjectView) => Promise<void>;
   /** Lê `A1:C5` como intervalo. */
   parseRange: (text: string) => Range | null;
   rangeText: (range: Range) => string;
@@ -639,5 +643,102 @@ export function setupDataTools(deps: Deps) {
     }
   }
 
-  return { pasteSpecial, textToColumns, removeDuplicates, goToSpecial, hyperlink, note, deleteNote, sparkline, clearSparklines };
+  // -- Imagens e formas ---------------------------------------------------------
+
+  function picture(col: number, row: number) {
+    const input = document.createElement("input");
+    input.type = "file";
+    input.accept = "image/png,image/jpeg,image/gif,image/bmp,image/webp";
+    input.addEventListener("change", async () => {
+      const file = input.files?.[0];
+      if (!file) return;
+      try {
+        if (!(await deps.flush())) return;
+        const url = await new Promise<string>((resolve, reject) => {
+          const reader = new FileReader();
+          reader.onload = () => resolve(String(reader.result));
+          reader.onerror = () => reject(new Error("não foi possível ler o arquivo"));
+          reader.readAsDataURL(file);
+        });
+        const size = await new Promise<{ w: number; h: number }>((resolve) => {
+          const img = new Image();
+          img.onload = () => resolve({ w: img.naturalWidth, h: img.naturalHeight });
+          img.onerror = () => resolve({ w: 300, h: 200 });
+          img.src = url;
+        });
+        // No máximo 480 x 360 pixels, mantendo a proporção.
+        const scale = Math.min(1, 480 / size.w, 360 / size.h);
+        const obj = await deps.engine.addPicture(
+          deps.sheet(),
+          col,
+          row,
+          url.slice(url.indexOf(",") + 1),
+          size.w * scale,
+          size.h * scale,
+        );
+        deps.objectAdded(obj);
+        deps.status("Imagem inserida");
+        await deps.changed();
+      } catch (e) {
+        deps.status(`Erro ao inserir a imagem: ${e}`);
+      }
+    });
+    input.click();
+  }
+
+  async function shape(kind: ShapeName, col: number, row: number) {
+    try {
+      if (!(await deps.flush())) return;
+      const obj = await deps.engine.addShape(deps.sheet(), col, row, kind);
+      deps.objectAdded(obj);
+      deps.status("Forma inserida");
+      await deps.changed();
+    } catch (e) {
+      deps.status(`Erro ao inserir a forma: ${e}`);
+    }
+  }
+
+  /** Cores e texto de uma forma. */
+  function formatObject(obj: ObjectView) {
+    if (obj.kind === "picture") {
+      deps.status("Arraste para mover, use o canto para redimensionar e Delete para excluir");
+      return;
+    }
+    const isLine = obj.kind === "line" || obj.kind === "arrow";
+    open(
+      "Formatar forma",
+      (body, error) => {
+        const color = (value: string) => {
+          const input = el("input");
+          input.type = "color";
+          input.value = value || "#4472c4";
+          return input;
+        };
+        const labelled = (label: string, input: HTMLElement) => {
+          const wrap = el("label", "dlg-field");
+          wrap.append(el("span", "", label), input);
+          return wrap;
+        };
+        const fill = color(obj.fill);
+        const line = color(obj.line);
+        const text = el("textarea", "dlg-note");
+        text.rows = 3;
+        text.value = obj.text;
+        group(body, "Cores", ...(isLine ? [] : [labelled("Preenchimento", fill)]), labelled("Linha", line));
+        if (!isLine) group(body, "Texto", text);
+        return async () => {
+          try {
+            await deps.saveObject({ ...obj, fill: isLine ? "" : fill.value, line: line.value, text: isLine ? "" : text.value });
+          } catch (e) {
+            error(String(e));
+            return false;
+          }
+          return true;
+        };
+      },
+      () => {},
+    );
+  }
+
+  return { pasteSpecial, textToColumns, removeDuplicates, goToSpecial, hyperlink, note, deleteNote, sparkline, clearSparklines, picture, shape, formatObject };
 }

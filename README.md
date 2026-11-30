@@ -72,6 +72,10 @@ Projeto no início. O que já funciona:
 - Minigráficos (aba Inserir): linha, coluna ou ganhos e perdas dentro da
   célula, um por linha ou coluna dos dados. Acompanham linhas e colunas, entram
   no desfazer e são gravados e lidos no `.xlsx` (x14).
+- Imagens e formas (aba Inserir): PNG, JPEG, GIF, BMP e WebP; retângulo,
+  elipse, linha e seta (clique duplo muda cores e texto). Arrastar move, o
+  canto redimensiona, Delete apaga. Acompanham linhas e colunas, entram no
+  desfazer e são gravados e lidos no `.xlsx`, junto dos gráficos.
 - Colar especial (Ctrl+Alt+V): tudo, só valores, valores e formatos ou só
   formatos; operação (somar, subtrair, multiplicar, dividir) sobre o destino;
   ignorar vazias e transpor.

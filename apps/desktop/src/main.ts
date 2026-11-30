@@ -7,6 +7,8 @@ import {
   type BorderKind,
   type CellLink,
   type CellView,
+  type ShapeName,
+  type ObjectView,
   type SparkView,
   type Note,
   type ChartInfo,
@@ -24,6 +26,7 @@ import {
 } from "./engine";
 import { CHART_HANDLE, drawChart, type Box } from "./chart-draw";
 import { setupChartOptions } from "./chart-panel";
+import { setupObjects } from "./objects";
 import { setupConditionalPanel } from "./conditional";
 import { FUNCTION_HELP, argIndex, callAt } from "./function-help";
 import { FUNCTION_CATEGORIES } from "./function-library";
@@ -787,6 +790,9 @@ function draw() {
     if (box) drawChart(ctx, chart, box, chart.id === selectedChart);
   }
 
+  // Imagens e formas
+  objects.draw(ctx);
+
   // Seleção: o intervalo fica tingido, menos a célula ativa.
   const selLeft = xOf(range.col);
   const selTop = yOf(range.row);
@@ -1326,6 +1332,7 @@ async function refresh() {
     charts = await engine.charts(sheet);
     validations = await engine.validations(sheet);
     sparks = await engine.sparklines(sheet);
+    objects.load(await engine.objects(sheet));
     notes = new Map((await engine.notes(sheet)).map((note) => [key(note.col, note.row), note]));
     links = new Map((await engine.links(sheet)).map((link) => [key(link.col, link.row), link]));
     const pivotList = await engine.pivots(sheet);
@@ -2648,6 +2655,12 @@ canvas.addEventListener("pointerdown", (event) => {
     void openListMenu();
     return;
   }
+  // Uma imagem ou forma sob o mouse
+  if (px >= HEADER_WIDTH && py >= HEADER_HEIGHT && objects.pointerDown(px, py)) {
+    selectedChart = null;
+    canvas.setPointerCapture(event.pointerId);
+    return;
+  }
   // Um gráfico sob o mouse: seleciona e começa a mover, ou a redimensionar pela alça.
   const hit = px >= HEADER_WIDTH && py >= HEADER_HEIGHT ? chartAt(px, py) : null;
   if (hit) {
@@ -2811,6 +2824,10 @@ canvas.addEventListener("pointermove", (event) => {
     draw();
     return;
   }
+  if (objects.isDragging()) {
+    objects.pointerMove(px, py);
+    return;
+  }
   if (chartDrag) {
     dragChart(px, py);
     return;
@@ -2827,7 +2844,10 @@ canvas.addEventListener("pointermove", (event) => {
   showNoteTip(px, py, event);
   const header = headerAt(px, py);
   const overChart = px >= HEADER_WIDTH && py >= HEADER_HEIGHT ? chartAt(px, py) : null;
-  canvas.style.cursor = overChart
+  const overObject = px >= HEADER_WIDTH && py >= HEADER_HEIGHT ? objects.cursor(px, py) : null;
+  canvas.style.cursor = overObject
+    ? overObject
+    : overChart
     ? onChartHandle(overChart, px, py)
       ? "nwse-resize"
       : "move"
@@ -2844,6 +2864,7 @@ canvas.addEventListener("pointermove", (event) => {
 
 const endDrag = () => {
   stopAutoScroll();
+  objects.pointerUp();
   if (chartDrag) {
     const drag = chartDrag;
     chartDrag = null;
@@ -2894,6 +2915,11 @@ canvas.addEventListener("dblclick", (event) => {
     }
   }
   const grip = gripAt(px, py);
+  const object = px >= HEADER_WIDTH && py >= HEADER_HEIGHT ? objects.hit(px, py) : null;
+  if (object) {
+    dataTools.formatObject(object);
+    return;
+  }
   const chart = px >= HEADER_WIDTH && py >= HEADER_HEIGHT ? chartAt(px, py) : null;
   if (chart) {
     selectedChart = chart.id;
@@ -2965,6 +2991,23 @@ canvas.addEventListener("keydown", (event) => {
     return;
   }
   const toggles: Record<string, "bold" | "italic" | "underline"> = { b: "bold", i: "italic", u: "underline" };
+
+  // Com uma imagem ou forma selecionada, Delete a apaga e Esc solta a seleção.
+  if (objects.selected() && !shortcut) {
+    if (event.key === "Delete" || event.key === "Backspace") {
+      event.preventDefault();
+      void objects.remove();
+      return;
+    }
+    if (event.key === "Enter") {
+      event.preventDefault();
+      const current = objects.selected();
+      if (current) dataTools.formatObject(current);
+      return;
+    }
+    objects.select(null);
+    if (event.key === "Escape") return;
+  }
 
   // Com um gráfico selecionado, Delete o apaga, Enter abre as opções e Esc solta a seleção.
   if (selectedChart !== null && !shortcut) {
@@ -3513,6 +3556,8 @@ function runAction(action: string, at: { left: number; top: number }) {
   else if (action === "text-to-columns") dataTools.textToColumns();
   else if (action === "remove-duplicates") dataTools.removeDuplicates();
   else if (action === "go-to-special") dataTools.goToSpecial();
+  else if (action === "picture") dataTools.picture(pos.anchor.col, pos.anchor.row);
+  else if (action.startsWith("shape-")) void dataTools.shape(action.slice(6) as ShapeName, pos.anchor.col, pos.anchor.row);
   else if (action === "sparkline") dataTools.sparkline();
   else if (action === "sparkline-clear") void dataTools.clearSparklines();
   else if (action === "note-edit") dataTools.note(pos.anchor.col, pos.anchor.row);
@@ -3647,10 +3692,36 @@ const slicerPanels = setupSlicers({
 });
 
 // Ferramentas de dados: colar especial, texto para colunas, remover duplicatas.
+const objects = setupObjects({
+  engine,
+  sheet: () => sheet,
+  boxOf: (obj) => {
+    if (!colOnScreen(obj.fromCol) || !rowOnScreen(obj.fromRow)) return null;
+    const left = xOf(obj.fromCol);
+    const top = yOf(obj.fromRow);
+    const width = xOf(obj.toCol + 1) - left;
+    const height = yOf(obj.toRow + 1) - top;
+    return width > 0 && height > 0 ? { left, top, width, height } : null;
+  },
+  cellAt,
+  maxCol: MAX_COLS,
+  maxRow: MAX_ROWS,
+  redraw: () => draw(),
+  changed: async () => {
+    markModified();
+    await refresh();
+  },
+  status: (text) => {
+    statusEl.textContent = text;
+  },
+});
+
 const dataTools = setupDataTools({
   engine,
   sheet: () => sheet,
   selection: selectedRange,
+  objectAdded: (obj: ObjectView) => objects.select(obj.id),
+  saveObject: (obj: ObjectView) => objects.save(obj),
   parseRange,
   rangeText,
   noteAt: (col, row) => notes.get(key(col, row))?.text,

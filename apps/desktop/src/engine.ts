@@ -176,6 +176,22 @@ export interface Note {
   author: string;
 }
 
+export type ShapeName = "rect" | "rounded" | "ellipse" | "triangle" | "line" | "arrow";
+
+export interface ObjectView {
+  id: number;
+  fromCol: number;
+  fromRow: number;
+  toCol: number;
+  toRow: number;
+  kind: "picture" | ShapeName;
+  fill: string;
+  line: string;
+  text: string;
+}
+
+export type ObjectEdit = Pick<ObjectView, "id" | "fromCol" | "fromRow" | "toCol" | "toRow" | "fill" | "line" | "text">;
+
 export type SparkKind = "line" | "column" | "winloss";
 
 export interface SparkView {
@@ -624,6 +640,12 @@ export interface Engine {
   /** Devolve (removidas, restantes). */
   removeDuplicates(sheet: number, range: Range, columns: number[], hasHeader: boolean): Promise<[number, number]>;
   findSpecial(sheet: number, range: Range, kind: SpecialKind): Promise<CellPos[]>;
+  objects(sheet: number): Promise<ObjectView[]>;
+  objectImage(id: number): Promise<string>;
+  addPicture(sheet: number, col: number, row: number, data: string, width: number, height: number): Promise<ObjectView>;
+  addShape(sheet: number, col: number, row: number, shape: ShapeName): Promise<ObjectView>;
+  updateObject(edit: ObjectEdit): Promise<void>;
+  deleteObject(id: number): Promise<void>;
   sparklines(sheet: number): Promise<SparkView[]>;
   addSparklines(sheet: number, data: Range, location: Range, kind: SparkKind, color: string): Promise<number>;
   removeSparklines(sheet: number, range: Range): Promise<number>;
@@ -921,6 +943,30 @@ class TauriEngine implements Engine {
 
   removeDuplicates(sheet: number, range: Range, columns: number[], hasHeader: boolean): Promise<[number, number]> {
     return invoke("remove_duplicates", { sheet, range, columns, hasHeader });
+  }
+
+  objects(sheet: number): Promise<ObjectView[]> {
+    return invoke("get_objects", { sheet });
+  }
+
+  objectImage(id: number): Promise<string> {
+    return invoke("get_object_image", { id });
+  }
+
+  addPicture(sheet: number, col: number, row: number, data: string, width: number, height: number): Promise<ObjectView> {
+    return invoke("add_picture", { sheet, col, row, data, width, height });
+  }
+
+  addShape(sheet: number, col: number, row: number, shape: ShapeName): Promise<ObjectView> {
+    return invoke("add_shape", { sheet, col, row, shape });
+  }
+
+  updateObject(edit: ObjectEdit): Promise<void> {
+    return invoke("update_object", { edit });
+  }
+
+  deleteObject(id: number): Promise<void> {
+    return invoke("delete_object", { id });
   }
 
   sparklines(sheet: number): Promise<SparkView[]> {
@@ -1363,6 +1409,30 @@ class PreviewEngine implements Engine {
 
   async textToColumns(): Promise<Range> {
     throw new Error("não há Texto para colunas na prévia");
+  }
+
+  async objects(): Promise<ObjectView[]> {
+    return [];
+  }
+
+  async objectImage(): Promise<string> {
+    throw new Error("não há imagens na prévia");
+  }
+
+  async addPicture(): Promise<ObjectView> {
+    throw new Error("não há imagens na prévia");
+  }
+
+  async addShape(): Promise<ObjectView> {
+    throw new Error("não há formas na prévia");
+  }
+
+  async updateObject(): Promise<void> {
+    throw new Error("não há formas na prévia");
+  }
+
+  async deleteObject(): Promise<void> {
+    throw new Error("não há formas na prévia");
   }
 
   async sparklines(): Promise<SparkView[]> {
