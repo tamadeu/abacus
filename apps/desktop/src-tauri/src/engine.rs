@@ -2623,6 +2623,34 @@ mod tests {
     }
 
     #[test]
+    fn links_are_set_listed_removed_and_undone() {
+        let mut e = engine(&[(0, 0, "site")]);
+        let link = |kind: &str, target: &str| crate::links::CellLink {
+            col: 0,
+            row: 0,
+            kind: kind.into(),
+            target: target.into(),
+            tooltip: String::new(),
+            dynamic: false,
+        };
+        e.set_link(0, 0, 0, &link("external", "https://example.com"), None).unwrap();
+        let all = e.links(0).unwrap();
+        assert_eq!((all[0].kind.as_str(), all[0].target.as_str()), ("external", "https://example.com"));
+        assert_eq!(shown(&e, 0, 0), "site");
+        // Célula vazia mostra o endereço; o texto pedido vence.
+        e.set_link(0, 1, 1, &link("internal", "Planilha1!A1"), None).unwrap();
+        assert_eq!(shown(&e, 1, 1), "Planilha1!A1");
+        e.set_link(0, 1, 1, &link("internal", "Planilha1!A1"), Some("início")).unwrap();
+        assert_eq!(shown(&e, 1, 1), "início");
+        assert!(e.set_link(0, 2, 2, &link("external", "  "), None).is_err());
+        e.remove_link(0, 0, 0).unwrap();
+        assert_eq!(e.links(0).unwrap().len(), 1);
+        e.undo().unwrap();
+        assert_eq!(e.links(0).unwrap().len(), 2);
+        assert!(crate::links::open_target("javascript:alert(1)").is_err());
+    }
+
+    #[test]
     fn go_to_special_finds_cells_by_kind() {
         let e = engine(&[(0, 0, "1"), (0, 1, "=A1+1"), (0, 2, "abc"), (1, 0, "=1/0"), (1, 2, "2")]);
         let find = |range: Range, kind| {

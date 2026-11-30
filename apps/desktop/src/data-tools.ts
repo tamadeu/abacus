@@ -1,9 +1,11 @@
-import type { Engine, PasteSpecialOptions, Range, SpecialKind, SplitText } from "./engine";
+import type { CellLink, Engine, PasteSpecialOptions, Range, SpecialKind, SplitText } from "./engine";
 
 interface Deps {
   engine: Engine;
   sheet: () => number;
   selection: () => Range;
+  /** O link da célula, se houver. */
+  linkAt: (col: number, row: number) => CellLink | undefined;
   /** O texto da célula (para os títulos das colunas). */
   textAt: (col: number, row: number) => string;
   /** Salva o que está em edição; `false` se não pôde. */
@@ -421,5 +423,95 @@ export function setupDataTools(deps: Deps) {
     );
   }
 
-  return { pasteSpecial, textToColumns, removeDuplicates, goToSpecial };
+  // -- Hiperlink ------------------------------------------------------------
+
+  function hyperlink(col: number, row: number) {
+    const existing = deps.linkAt(col, row);
+    const id = `hl${counter++}`;
+    let applied = false;
+    open(
+      existing ? "Editar hiperlink" : "Inserir hiperlink",
+      (body, error) => {
+        const text = el("input", "dlg-wide");
+        text.type = "text";
+        text.value = deps.textAt(col, row);
+        text.placeholder = "(o endereço, se ficar vazio)";
+        const web = choice(id, "radio", "Página, e-mail ou arquivo", "external", existing?.kind !== "internal");
+        const here = choice(id, "radio", "Local neste documento (ex.: Planilha1!A1)", "internal", existing?.kind === "internal");
+        const target = el("input", "dlg-wide");
+        target.type = "text";
+        target.value = existing?.target ?? "";
+        target.placeholder = "https://exemplo.com";
+        const tip = el("input", "dlg-wide");
+        tip.type = "text";
+        tip.value = existing?.tooltip ?? "";
+        const labelled = (label: string, input: HTMLElement) => {
+          const wrap = el("label", "dlg-field");
+          wrap.append(el("span", "", label), input);
+          return wrap;
+        };
+        const sync = () => {
+          target.placeholder = here.input.checked ? "Planilha1!A1" : "https://exemplo.com";
+        };
+        web.input.addEventListener("change", sync);
+        here.input.addEventListener("change", sync);
+        sync();
+        group(body, "Texto a exibir", text);
+        group(body, "Vincular a", web, here, labelled("Endereço", target), labelled("Dica", tip));
+        if (existing && !existing.dynamic) {
+          const remove = el("button", "", "Remover hiperlink");
+          remove.type = "button";
+          remove.addEventListener("click", async () => {
+            try {
+              if (!(await deps.flush())) return;
+              await deps.engine.removeLink(deps.sheet(), col, row);
+              body.closest("dialog")?.querySelector<HTMLElement>(".dlg-foot button")?.click();
+              deps.status("Hiperlink removido");
+              await deps.changed();
+            } catch (e) {
+              error(String(e));
+            }
+          });
+          body.append(remove);
+        }
+        return async () => {
+          if (target.value.trim() === "") {
+            error("Escreva o endereço do link");
+            return false;
+          }
+          if (existing?.dynamic) {
+            error("Este link vem de uma fórmula HYPERLINK; edite a fórmula");
+            return false;
+          }
+          if (!(await deps.flush())) return false;
+          const kind = here.input.checked ? "internal" : "external";
+          let address = target.value.trim();
+          if (kind === "external" && !/^[a-z][a-z0-9+.-]*:/i.test(address)) {
+            address = address.includes("@") && !address.includes("/") ? `mailto:${address}` : `https://${address}`;
+          }
+          try {
+            await deps.engine.setLink(
+              deps.sheet(),
+              col,
+              row,
+              { col, row, kind, target: address, tooltip: tip.value, dynamic: false },
+              text.value === deps.textAt(col, row) ? null : text.value,
+            );
+          } catch (e) {
+            error(String(e));
+            return false;
+          }
+          applied = true;
+          return true;
+        };
+      },
+      async () => {
+        if (!applied) return;
+        deps.status("Hiperlink inserido");
+        await deps.changed();
+      },
+    );
+  }
+
+  return { pasteSpecial, textToColumns, removeDuplicates, goToSpecial, hyperlink };
 }

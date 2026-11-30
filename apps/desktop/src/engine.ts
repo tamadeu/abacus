@@ -160,6 +160,15 @@ export interface PasteSpecialOptions {
 }
 
 /** Como o Texto para colunas divide o texto. */
+export interface CellLink {
+  col: number;
+  row: number;
+  kind: "external" | "internal";
+  target: string;
+  tooltip: string;
+  dynamic: boolean;
+}
+
 export type SpecialKind = "formulas" | "constants" | "numbers" | "text" | "errors" | "blanks";
 
 export type SplitText = { kind: "delimited"; chars: string; merge: boolean } | { kind: "fixed"; at: number[] };
@@ -598,6 +607,10 @@ export interface Engine {
   /** Devolve (removidas, restantes). */
   removeDuplicates(sheet: number, range: Range, columns: number[], hasHeader: boolean): Promise<[number, number]>;
   findSpecial(sheet: number, range: Range, kind: SpecialKind): Promise<CellPos[]>;
+  links(sheet: number): Promise<CellLink[]>;
+  setLink(sheet: number, col: number, row: number, link: CellLink, label: string | null): Promise<void>;
+  removeLink(sheet: number, col: number, row: number): Promise<void>;
+  openLink(target: string): Promise<void>;
   pivotToggle(id: number, axis: "rows" | "cols", key: string[], collapsed: boolean): Promise<Pivot>;
   pivotFoldAll(id: number, axis: "rows" | "cols", collapse: boolean): Promise<Pivot>;
   pivotFields(sheet: number, source: string): Promise<string[]>;
@@ -886,6 +899,22 @@ class TauriEngine implements Engine {
 
   removeDuplicates(sheet: number, range: Range, columns: number[], hasHeader: boolean): Promise<[number, number]> {
     return invoke("remove_duplicates", { sheet, range, columns, hasHeader });
+  }
+
+  links(sheet: number): Promise<CellLink[]> {
+    return invoke("get_links", { sheet });
+  }
+
+  setLink(sheet: number, col: number, row: number, link: CellLink, label: string | null): Promise<void> {
+    return invoke("set_link", { sheet, col, row, link, label });
+  }
+
+  removeLink(sheet: number, col: number, row: number): Promise<void> {
+    return invoke("remove_link", { sheet, col, row });
+  }
+
+  openLink(target: string): Promise<void> {
+    return invoke("open_link", { target });
   }
 
   findSpecial(sheet: number, range: Range, kind: SpecialKind): Promise<CellPos[]> {
@@ -1292,6 +1321,22 @@ class PreviewEngine implements Engine {
 
   async textToColumns(): Promise<Range> {
     throw new Error("não há Texto para colunas na prévia");
+  }
+
+  async links(): Promise<CellLink[]> {
+    return [];
+  }
+
+  async setLink(): Promise<void> {
+    throw new Error("não há hiperlinks na prévia");
+  }
+
+  async removeLink(): Promise<void> {
+    throw new Error("não há hiperlinks na prévia");
+  }
+
+  async openLink(target: string): Promise<void> {
+    window.open(target, "_blank");
   }
 
   async findSpecial(): Promise<CellPos[]> {

@@ -7,6 +7,7 @@ mod clipboard_html;
 mod conditional;
 mod engine;
 mod html_paste;
+mod links;
 mod names;
 mod package;
 mod pivot;
@@ -177,6 +178,37 @@ fn find_special(
     kind: special::Special,
 ) -> Result<Vec<CellPos>, String> {
     state.with(|engine| engine.find_special(sheet, range, kind))
+}
+
+/// Hiperlinks da planilha.
+#[tauri::command]
+fn get_links(state: State<'_, AppState>, sheet: u32) -> Result<Vec<links::CellLink>, String> {
+    state.with(|engine| engine.links(sheet))
+}
+
+/// Liga uma célula a um endereço; `label` troca o texto dela.
+#[tauri::command]
+fn set_link(
+    state: State<'_, AppState>,
+    sheet: u32,
+    col: u32,
+    row: u32,
+    link: links::CellLink,
+    label: Option<String>,
+) -> Result<(), String> {
+    state.with(|engine| engine.set_link(sheet, col, row, &link, label.as_deref()))
+}
+
+/// Tira o link de uma célula, mantendo o texto.
+#[tauri::command]
+fn remove_link(state: State<'_, AppState>, sheet: u32, col: u32, row: u32) -> Result<(), String> {
+    state.with(|engine| engine.remove_link(sheet, col, row))
+}
+
+/// Abre o endereço de um link no sistema.
+#[tauri::command]
+fn open_link(target: String) -> Result<(), String> {
+    links::open_target(&target)
 }
 
 /// Troca o texto procurado numa célula. Devolve se havia o que trocar.
@@ -689,6 +721,10 @@ pub fn run() {
             change_structure,
             fill_cells,
             find_special,
+            get_links,
+            set_link,
+            remove_link,
+            open_link,
             list_cond_rules,
             add_cond_rule,
             update_cond_rule,

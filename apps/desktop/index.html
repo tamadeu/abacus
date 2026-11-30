@@ -46,6 +46,7 @@
         <symbol id="i-col-right" viewBox="0 0 24 24"><rect x="4" y="4" width="9" height="16" rx="1"/><path d="M16 12h5M18.5 9.5v5"/></symbol>
         <symbol id="i-del-cols" viewBox="0 0 24 24"><rect x="4" y="4" width="16" height="16" rx="1"/><path d="M9 4v16M15 4v16M10.5 10l3 4M13.5 10l-3 4"/></symbol>
         <symbol id="i-split" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="1"/><path d="M9 5v14M15 5v14M3 12h18"/></symbol>
+        <symbol id="i-link" viewBox="0 0 24 24"><path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1"/><path d="M14 10a4 4 0 0 0-5.7 0l-3 3A4 4 0 0 0 11 18.7l1-1"/></symbol>
         <symbol id="i-dedup" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="6" rx="1"/><rect x="3" y="14" width="18" height="6" rx="1" stroke-dasharray="3 2"/><path d="M12 10.5v3"/></symbol>
         <symbol id="i-pivot" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="1"/><path d="M3 9h18M9 9v11M3 14.5h18"/><rect x="3.5" y="4.5" width="5" height="4" fill="currentColor" stroke="none"/></symbol>
         <symbol id="i-column" viewBox="0 0 24 24"><path d="M4 20h16"/><rect x="5" y="11" width="3" height="9"/><rect x="10.5" y="5" width="3" height="15"/><rect x="16" y="14" width="3" height="6"/></symbol>
@@ -195,6 +196,12 @@
           <button type="button" class="big" data-action="pivot-new" title="Resumir os dados da seleção (ou da tabela em volta da célula ativa) numa tabela dinâmica"><svg class="ic"><use href="#i-pivot"/></svg>Tabela dinâmica</button>
         </div>
         <div class="group-label">Tabelas</div>
+      </div>
+      <div class="group">
+        <div class="group-body">
+          <button type="button" class="big" data-action="hyperlink" title="Ligar a célula a uma página, e-mail ou local do documento (Ctrl+K)"><svg class="ic"><use href="#i-link"/></svg>Hiperlink</button>
+        </div>
+        <div class="group-label">Links</div>
       </div>
       <div class="group">
         <div class="group-body">

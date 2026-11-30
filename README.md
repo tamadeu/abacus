@@ -64,6 +64,8 @@ Projeto no início. O que já funciona:
 - Ir para especial (Ctrl+G, aba Página Inicial): marca fórmulas, constantes,
   números, texto, erros ou células vazias na seleção (ou na planilha toda) e
   F3 / Shift+F3 percorre as marcadas.
+- Hiperlinks (Ctrl+K, aba Inserir): página, e-mail, arquivo ou local do próprio
+  documento, com texto e dica. Ctrl+clique abre; gravam e leem do `.xlsx`.
 - Colar especial (Ctrl+Alt+V): tudo, só valores, valores e formatos ou só
   formatos; operação (somar, subtrair, multiplicar, dividir) sobre o destino;
   ignorar vazias e transpor.

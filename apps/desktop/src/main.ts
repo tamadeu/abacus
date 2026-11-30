@@ -5,6 +5,7 @@ import {
   type PageSetup,
   type Protection,
   type BorderKind,
+  type CellLink,
   type CellView,
   type ChartInfo,
   type ChartKind,
@@ -213,6 +214,8 @@ let filtering: FilterOptions | null = null;
 /** Regras de validação da planilha aberta, para a seta da lista suspensa. */
 let pivotMarks: PivotMark[] = [];
 let validations: Validation[] = [];
+/** Hiperlinks da planilha aberta, por "coluna,linha". */
+let links = new Map<string, CellLink>();
 /** Arquivo aberto, ou `null` para uma pasta nova. */
 let filePath: string | null = null;
 /** A pasta tem alterações que não estão no arquivo. */
@@ -1296,6 +1299,7 @@ async function refresh() {
     rowY = edges(rowHeights, HEADER_HEIGHT);
     charts = await engine.charts(sheet);
     validations = await engine.validations(sheet);
+    links = new Map((await engine.links(sheet)).map((link) => [key(link.col, link.row), link]));
     const pivotList = await engine.pivots(sheet);
     pivotPanel.setKnown(pivotList);
     void slicerPanels.render(pivotList);
@@ -1723,6 +1727,31 @@ async function clearSelection() {
     statusEl.textContent = `Erro ao apagar: ${error}`;
   }
   await refresh();
+}
+
+/** Abre o endereço de um link, ou vai para o local dele neste documento. */
+async function followLink(link: CellLink) {
+  try {
+    if (link.kind === "external") {
+      await engine.openLink(link.target);
+      return;
+    }
+    const match = /^(?:'((?:[^']|'')+)'|([^!']+))?!?\$?([A-Za-z]{1,3})\$?(\d+)/.exec(link.target.trim());
+    if (!match) {
+      statusEl.textContent = `Local do link não encontrado: ${link.target}`;
+      return;
+    }
+    const name = (match[1] ?? match[2])?.replace(/''/g, "'");
+    const target = name ? sheets.find((info) => info.name === name) : undefined;
+    if (name && !target) {
+      statusEl.textContent = `Planilha não encontrada: ${name}`;
+      return;
+    }
+    const col = [...match[3].toUpperCase()].reduce((n, ch) => n * 26 + ch.charCodeAt(0) - 64, 0) - 1;
+    await goToRange({ col, row: Number(match[4]) - 1, cols: 1, rows: 1 }, target?.index ?? sheet);
+  } catch (error) {
+    statusEl.textContent = `Erro ao abrir o link: ${error}`;
+  }
 }
 
 /** Refaz a busca do "Localizar" e redesenha as marcas. */
@@ -2620,6 +2649,15 @@ canvas.addEventListener("pointerdown", (event) => {
     return;
   }
   const cell = cellAt(px, py);
+  // Ctrl + clique num link o abre
+  if ((event.ctrlKey || event.metaKey) && cell) {
+    const link = links.get(key(cell.col, cell.row));
+    if (link) {
+      event.preventDefault();
+      void followLink(link);
+      return;
+    }
+  }
   canvas.setPointerCapture(event.pointerId);
   // Clicar num cabeçalho seleciona a coluna ou a linha inteira; no canto, tudo.
   const header = headerAt(px, py);
@@ -2846,6 +2884,9 @@ canvas.addEventListener("keydown", (event) => {
   } else if (event.key === "F3") {
     event.preventDefault();
     void findStep(!event.shiftKey);
+  } else if (shortcut && letter === "k") {
+    event.preventDefault();
+    dataTools.hyperlink(pos.anchor.col, pos.anchor.row);
   } else if (shortcut && letter === "g") {
     event.preventDefault();
     dataTools.goToSpecial();
@@ -3356,6 +3397,7 @@ function runAction(action: string, at: { left: number; top: number }) {
   else if (action === "text-to-columns") dataTools.textToColumns();
   else if (action === "remove-duplicates") dataTools.removeDuplicates();
   else if (action === "go-to-special") dataTools.goToSpecial();
+  else if (action === "hyperlink") dataTools.hyperlink(pos.anchor.col, pos.anchor.row);
   else if (action === "pivot-expand" || action === "pivot-collapse") void foldPivot(action === "pivot-collapse");
   else if (action === "freeze") void freezeAtSelection();
   else if (action === "unfreeze") void change("descongelar", () => engine.setFrozen(sheet, 0, 0));
@@ -3489,6 +3531,7 @@ const dataTools = setupDataTools({
   engine,
   sheet: () => sheet,
   selection: selectedRange,
+  linkAt: (col, row) => links.get(key(col, row)),
   textAt: (col, row) => cells.get(key(col, row))?.display ?? "",
   flush: write,
   changed: async () => {
